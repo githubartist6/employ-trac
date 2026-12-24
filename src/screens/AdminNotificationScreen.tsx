@@ -69,7 +69,7 @@ const AdminNotificationScreen = () => {
         return;
       }
       const response = await fetch(
-        `http://192.168.0.101:4000/notifications/admin`,
+        `http://192.168.1.5:3000/notifications/admin`,
         {
           method: "GET",
           headers: {
@@ -102,7 +102,7 @@ const AdminNotificationScreen = () => {
       const token = await AsyncStorage.getItem("token");
       if (!token) return;
       await fetch(
-        `http://192.168.0.101:4000/notifications/${notificationId}/read`,
+        `http://192.168.1.5:3000/notifications/${notificationId}/read`,
         {
           method: "PUT",
           headers: {

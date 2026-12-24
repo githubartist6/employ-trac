@@ -83,7 +83,7 @@ const AdminSettings = () => {
         return;
       }
 
-      const res = await fetch(`http://192.168.0.101:4000/admin/profile`, {
+      const res = await fetch(`http://192.168.1.5:3000/admin/profile`, {
         headers: {
           Authorization: `Bearer ${token}`,
         },
@@ -123,7 +123,7 @@ const AdminSettings = () => {
 
       // Fetch employee overview
       const overviewRes = await fetch(
-        `http://192.168.0.101:4000/admin/overview`,
+        `http://192.168.1.5:3000/admin/overview`,
         {
           headers: {
             Authorization: `Bearer ${token}`,
@@ -138,7 +138,7 @@ const AdminSettings = () => {
 
       // Fetch pending leaves count
       const pendingRes = await fetch(
-        `http://192.168.0.101:4000/admin/pending-leaves-count`,
+        `http://192.168.1.5:3000/admin/pending-leaves-count`,
         {
           headers: {
             Authorization: `Bearer ${token}`,

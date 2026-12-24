@@ -105,7 +105,7 @@ const AddEmployee: React.FC<AddEmployeeProps> = ({
       const payload = { ...newEmployee };
 
       const response = await axios.post(
-        "http://192.168.0.104:4000/employee",
+        "http://192.168.1.5:3000/employee",
         payload,
         config
       );
@@ -186,38 +186,37 @@ const AddEmployee: React.FC<AddEmployeeProps> = ({
                 }
               />
             </View>
+<View className="mb-4">
+  <Text className="text-gray-700 mb-2">Department</Text>
 
-            <View className="mb-4">
-              <Text className="text-gray-700 mb-2">Department</Text>
-              <View className="flex-row flex-wrap gap-2">
-                {departments
-                  .filter((dept) => dept !== "All")
-                  .map((dept) => (
-                    <TouchableOpacity
-                      key={dept}
-                      className={`px-4 py-2 rounded-full ${
-                        newEmployee.department === dept
-                          ? "bg-blue-500"
-                          : "bg-gray-200"
-                      }`}
-                      onPress={() =>
-                        setNewEmployee({ ...newEmployee, department: dept })
-                      }
-                    >
-                      <Text
-                        className={`${
-                          newEmployee.department === dept
-                            ? "text-white"
-                            : "text-gray-700"
-                        }`}
-                      >
-                        {dept}
-                      </Text>
-                    </TouchableOpacity>
-                  ))}
-              </View>
-            </View>
-
+  <View className="flex-row flex-wrap gap-2">
+    {["IT", "HR", "Finance", "Marketing", "Sales", "Operations", "Design"].map(
+      (dept) => (
+        <TouchableOpacity
+          key={dept}
+          className={`px-4 py-2 rounded-full ${
+            newEmployee.department === dept
+              ? "bg-blue-500"
+              : "bg-gray-200"
+          }`}
+          onPress={() =>
+            setNewEmployee({ ...newEmployee, department: dept })
+          }
+        >
+          <Text
+            className={
+              newEmployee.department === dept
+                ? "text-white"
+                : "text-gray-700"
+            }
+          >
+            {dept}
+          </Text>
+        </TouchableOpacity>
+      )
+    )}
+  </View>
+</View>
             <View className="mb-4">
               <Text className="text-gray-700 mb-2">Role</Text>
               <View className="flex-row flex-wrap gap-2">

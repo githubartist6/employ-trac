@@ -1,30 +1,44 @@
+
 const employeeService = require("../services/employee.service");
 const notificationService = require("../services/notification.service");
-const upload = require("../middleware/upload.middleware");
-
-// Note: getEmployeeByEmail is not defined in service, but used in login. Perhaps add it or remove.
 
 class EmployeeController {
-  // Create a new employee
+  // Create a new employee - Admin only
   async createEmployee(req, res) {
     try {
-      const { name, email, password, dateOfJoining, ...other } = req.body;
-      const employeeData = {
+      const {
+        name,
+        email,
+        password,
+        company,
+        phone,
+        position,
+        department,
+        address,
+        dateOfJoining,
+      } = req.body;
+
+      const employee = await employeeService.createEmployee({
         name,
         email,
         password,
         role: "employee",
-        company: "default",
+        company: company || req.user.company,
+        phone,
+        position,
+        department,
+        address,
         dateOfJoining,
-        ...other,
-      };
-      const employee = await employeeService.createEmployee(employeeData);
-      res.status(201).json({
+        createdBy: req.user.id,
+      });
+
+      return res.status(201).json({
         success: true,
+        message: "Employee created successfully",
         data: employee,
       });
     } catch (error) {
-      res.status(400).json({
+      return res.status(400).json({
         success: false,
         message: error.message,
       });
@@ -35,12 +49,13 @@ class EmployeeController {
   async getAllEmployees(req, res) {
     try {
       const employees = await employeeService.getAllEmployees();
-      res.status(200).json({
+
+      return res.status(200).json({
         success: true,
         data: employees,
       });
     } catch (error) {
-      res.status(500).json({
+      return res.status(500).json({
         success: false,
         message: error.message,
       });
@@ -51,38 +66,56 @@ class EmployeeController {
   async getEmployeeById(req, res) {
     try {
       const employee = await employeeService.getEmployeeById(req.params.id);
-      res.status(200).json({
+
+      return res.status(200).json({
         success: true,
         data: employee,
       });
     } catch (error) {
-      res.status(404).json({
+      return res.status(404).json({
         success: false,
         message: error.message,
       });
     }
   }
 
-  // Update employee
+  // Update employee - Admin only
   async updateEmployee(req, res) {
     try {
-      let updateData = { ...req.body };
+      const allowedFields = [
+        "name",
+        "email",
+        "phone",
+        "position",
+        "department",
+        "address",
+        "dateOfJoining",
+      ];
 
-      // Handle profile picture upload
+      const updateData = {};
+
+      allowedFields.forEach((field) => {
+        if (req.body[field] !== undefined) {
+          updateData[field] = req.body[field];
+        }
+      });
+
       if (req.file) {
-        updateData.profilePicture = 'uploads/' + req.file.filename;
+        updateData.profilePicture = "uploads/" + req.file.filename;
       }
 
       const employee = await employeeService.updateEmployee(
         req.params.id,
         updateData
       );
-      res.status(200).json({
+
+      return res.status(200).json({
         success: true,
+        message: "Employee updated successfully",
         data: employee,
       });
     } catch (error) {
-      res.status(400).json({
+      return res.status(400).json({
         success: false,
         message: error.message,
       });
@@ -93,12 +126,13 @@ class EmployeeController {
   async deleteEmployee(req, res) {
     try {
       const result = await employeeService.deleteEmployee(req.params.id);
-      res.status(200).json({
+
+      return res.status(200).json({
         success: true,
         message: result.message,
       });
     } catch (error) {
-      res.status(404).json({
+      return res.status(404).json({
         success: false,
         message: error.message,
       });
@@ -108,18 +142,18 @@ class EmployeeController {
   // Login employee
   async loginEmployee(req, res) {
     const { email, password } = req.body;
+
     try {
       const result = await employeeService.loginEmployee(email, password);
-      res.status(200).json({
+
+      return res.status(200).json({
         success: true,
         data: result,
       });
-      return;
     } catch (error) {
-      // Send security alert on login failure (only if employee exists, i.e., wrong password)
-
       try {
         const employee = await employeeService.findEmployeeByEmail(email);
+
         if (employee) {
           await notificationService.sendSecurityAlert(
             employee._id,
@@ -141,34 +175,37 @@ class EmployeeController {
   // Get employee profile
   async getEmployeeProfile(req, res) {
     try {
-      const employeeId = req.user.id; // Assuming req.user is set by authenticateToken middleware
+      const employeeId = req.user.id;
       const profile = await employeeService.getEmployeeProfile(employeeId);
-      res.status(200).json({
+
+      return res.status(200).json({
         success: true,
         data: profile,
       });
     } catch (error) {
-      res.status(500).json({
+      return res.status(500).json({
         success: false,
         message: error.message,
       });
     }
   }
 
-  // Get employee dashboard data
+  // Get employee dashboard
   async getEmployeeDashboard(req, res) {
     try {
-      // Get employeeId from req.user
-      const employeeId = req.user.id; // Assuming req.user is set by authenticateToken middleware
+      const employeeId = req.user.id;
+
       const profile = await employeeService.getEmployeeProfile(employeeId);
       const attendanceSummary =
         await employeeService.getAttendanceSummary(employeeId);
-      const recentLeaves = await employeeService.getRecentLeaves(employeeId);
+      const recentLeaves =
+        await employeeService.getRecentLeaves(employeeId);
       const pendingReimbursements =
         await employeeService.getPendingReimbursements(employeeId);
-      const recentAttendance = await employeeService.getRecentAttendance(employeeId);
+      const recentAttendance =
+        await employeeService.getRecentAttendance(employeeId);
 
-      res.status(200).json({
+      return res.status(200).json({
         success: true,
         data: {
           profile,
@@ -179,7 +216,7 @@ class EmployeeController {
         },
       });
     } catch (error) {
-      res.status(500).json({
+      return res.status(500).json({
         success: false,
         message: error.message,
       });

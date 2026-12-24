@@ -1,34 +1,79 @@
-const express = require('express');
+
+const express = require("express");
 const router = express.Router();
-const employeeController = require('../controllers/employee.controller');
-const { authenticateToken } = require('../middleware/auth.middleware');
-const upload = require('../middleware/upload.middleware');
 
+const employeeController = require("../controllers/employee.controller");
+const { authenticateToken } = require("../middleware/auth.middleware");
+const upload = require("../middleware/upload.middleware");
 
-// Login employee (no auth required)
-router.post('/login', employeeController.loginEmployee);
+// Only Admin and Superadmin can access these routes
+const adminOnly = (req, res, next) => {
+  if (!["admin", "superadmin"].includes(req.user?.role)) {
+    return res.status(403).json({
+      success: false,
+      message: "Only admin can perform this action",
+    });
+  }
 
-// Protected routes
-// Create a new employee
-router.post('/', authenticateToken, employeeController.createEmployee);
+  next();
+};
 
-// Get all employees
-router.get('/', authenticateToken, employeeController.getAllEmployees);
+// Employee login
+router.post("/login", employeeController.loginEmployee);
 
-// Get employee dashboard data
-router.get('/dashboard', authenticateToken, employeeController.getEmployeeDashboard);
+// Create employee - Admin only
+router.post(
+  "/",
+  authenticateToken,
+  adminOnly,
+  upload.single("profilePicture"),
+  employeeController.createEmployee
+);
 
-// Get employee profile
-router.get('/profile', authenticateToken, employeeController.getEmployeeProfile);
+// Get all employees - Admin only
+router.get(
+  "/",
+  authenticateToken,
+  adminOnly,
+  employeeController.getAllEmployees
+);
 
+// Employee dashboard
+router.get(
+  "/dashboard",
+  authenticateToken,
+  employeeController.getEmployeeDashboard
+);
 
-// Get employee by ID
-router.get('/:id', authenticateToken, employeeController.getEmployeeById);
+// Own profile
+router.get(
+  "/profile",
+  authenticateToken,
+  employeeController.getEmployeeProfile
+);
 
-// Update employee
-router.put('/:id', authenticateToken, upload.single('profilePicture'), employeeController.updateEmployee);
+// Employee details
+router.get(
+  "/:id",
+  authenticateToken,
+  employeeController.getEmployeeById
+);
 
-// Delete employee
-router.delete('/:id', authenticateToken, employeeController.deleteEmployee);
+// Update employee - Admin only
+router.put(
+  "/:id",
+  authenticateToken,
+  adminOnly,
+  upload.single("profilePicture"),
+  employeeController.updateEmployee
+);
+
+// Delete employee - Admin only
+router.delete(
+  "/:id",
+  authenticateToken,
+  adminOnly,
+  employeeController.deleteEmployee
+);
 
 module.exports = router;

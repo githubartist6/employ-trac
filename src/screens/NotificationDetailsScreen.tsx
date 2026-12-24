@@ -51,7 +51,7 @@ const NotificationDetailsScreen = () => {
       }
 
       const response = await fetch(
-        `http://192.168.0.101:4000/notifications/${notificationId}`,
+        `http://192.168.1.5:3000/notifications/${notificationId}`,
         {
           method: 'GET',
           headers: {

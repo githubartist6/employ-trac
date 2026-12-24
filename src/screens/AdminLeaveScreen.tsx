@@ -50,7 +50,7 @@ const AdminLeaveScreen = () => {
 
   const fetchAllLeaveRequests = async () => {
     try {
-      const res = await fetch(`http://192.168.0.101:4000/admin/all-leaves`);
+      const res = await fetch(`http://192.168.1.5:3000/admin/all-leaves`);
       if (!res.ok) throw new Error(`Status ${res.status}`);
       const body = await res.json();
       if (body && body.success && body.data) {
@@ -101,7 +101,7 @@ const AdminLeaveScreen = () => {
   const handleApprove = async (leaveId: string) => {
     try {
       const res = await fetch(
-        `http://192.168.0.101:4000/leave/${leaveId}/approve`,
+        `http://192.168.1.5:3000/leave/${leaveId}/approve`,
         {
           method: "PUT",
         }
@@ -122,7 +122,7 @@ const AdminLeaveScreen = () => {
   const handleReject = async (leaveId: string) => {
     try {
       const res = await fetch(
-        `http://192.168.0.101:4000/leave/${leaveId}/reject`,
+        `http://192.168.1.5:3000/leave/${leaveId}/reject`,
         {
           method: "PUT",
         }
@@ -177,7 +177,7 @@ const AdminLeaveScreen = () => {
           <Image
             source={{
               uri: item.employee.profilePicture
-                ? `http://192.168.0.101:4000${item.employee.profilePicture}`
+                ? `http://192.168.1.5:3000${item.employee.profilePicture}`
                 : "https://images.unsplash.com/photo-1494790108377-be9c29b29330?w=900&auto=format&fit=crop&q=60&ixlib=rb-4.1.0&ixid=M3wxMjA3fDB8MHxzZWFyY2h8M3x8dXNlcnxlbnwwfHwwfHx8MA%3D%3D",
             }}
             className="w-12 h-12 rounded-full"

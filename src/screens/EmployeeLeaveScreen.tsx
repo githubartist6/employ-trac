@@ -64,7 +64,7 @@ const EmployeeLeaveScreen = () => {
     try {
       const token = await AsyncStorage.getItem("token");
       const response = await fetch(
-        `http://192.168.0.101:4000/leave/all/${employeeId}`,
+        `http://192.168.1.5:3000/leave/all/${employeeId}`,
         {
           headers: {
             Authorization: `Bearer ${token}`,
@@ -87,7 +87,7 @@ const EmployeeLeaveScreen = () => {
     try {
       const token = await AsyncStorage.getItem("token");
       const response = await fetch(
-        `http://192.168.0.101:4000/employee/${employeeId}`,
+        `http://192.168.1.5:3000/employee/${employeeId}`,
         {
           headers: {
             Authorization: `Bearer ${token}`,
@@ -369,7 +369,7 @@ const EmployeeLeaveScreen = () => {
             <Image
               source={{
                 uri: userProfile?.profilePicture
-                  ? `http://192.168.0.101:4000/${userProfile.profilePicture}`
+                  ? `http://192.168.1.5:3000/${userProfile.profilePicture}`
                   : "https://images.unsplash.com/photo-1494790108377-be9c29b29330?w=900&auto=format&fit=crop&q=60&ixlib=rb-4.1.0&ixid=M3wxMjA3fDB8MHxzZWFyY2h8M3x8dXNlcnxlbnwwfHwwfHx8MA%3D%3D",
               }}
               className="w-16 h-16 rounded-full"

@@ -88,7 +88,7 @@ const ReimburseDetailScreen = () => {
       }
 
       const response = await fetch(
-        `http://192.168.0.101:4000/reimburse/${reimburseId}`,
+        `http://192.168.1.5:3000/reimburse/${reimburseId}`,
         {
           method: "GET",
           headers: {

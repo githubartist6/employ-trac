@@ -60,7 +60,7 @@ const SettingsScreen = () => {
       const token = await AsyncStorage.getItem("token");
       if (token) {
         const response = await axios.get(
-          `http://192.168.0.104:4000/employee/dashboard`,
+          `http://192.168.1.5:3000/employee/dashboard`,
           {
             headers: { Authorization: `Bearer ${token}` },
           }
@@ -83,7 +83,7 @@ const SettingsScreen = () => {
       const token = await AsyncStorage.getItem("token");
       if (token) {
         const response = await axios.get(
-          `http://192.168.0.104:4000/leave/balance`,
+          `http://192.168.1.5:3000/leave/balance`,
           {
             headers: { Authorization: `Bearer ${token}` },
           }
@@ -106,7 +106,7 @@ const SettingsScreen = () => {
         const endOfMonth = new Date(now.getFullYear(), now.getMonth() + 1, 0);
 
         const response = await axios.get(
-          `http://192.168.0.104:4000/attendance/my?startDate=${
+          `http://192.168.1.5:3000/attendance/my?startDate=${
             startOfMonth.toISOString().split("T")[0]
           }&endDate=${endOfMonth.toISOString().split("T")[0]}`,
           {
@@ -135,7 +135,7 @@ const SettingsScreen = () => {
     try {
       const token = await AsyncStorage.getItem("token");
       if (token) {
-        const response = await axios.get(`http://192.168.0.104:4000/tasks/my`, {
+        const response = await axios.get(`http://192.168.1.5:3000/tasks/my`, {
           headers: { Authorization: `Bearer ${token}` },
         });
         const tasks = response.data;
@@ -243,7 +243,7 @@ const SettingsScreen = () => {
       }
 
       const response = await axios.put(
-        `http://192.168.0.104:4000/employee/${profileData._id}`,
+        `http://192.168.1.5:3000/employee/${profileData._id}`,
         formData,
         {
           headers: {
@@ -259,10 +259,28 @@ const SettingsScreen = () => {
         setSelectedImage(null);
         Alert.alert("Success", "Profile updated successfully");
       }
-    } catch (error) {
-      console.error("Error updating profile:", error);
-      Alert.alert("Error", "Failed to update profile");
-    }
+    } catch (error: any) {
+  if (error.response?.status === 403) {
+  Alert.alert(
+    "Permission Denied",
+    "Only Admin can do this.",
+    [
+      {
+        text: "OK",
+        onPress: () => {
+          setIsEditing(false);
+        },
+      },
+    ]
+  );
+} else {
+  Alert.alert(
+    "Update Failed",
+    error.response?.data?.message || "Failed to update profile."
+  );
+}
+
+}
   };
 
   const handleCall = (phone?: string) => {
@@ -313,7 +331,7 @@ const SettingsScreen = () => {
             {profileData?.profilePicture ? (
               <Image
                 source={{
-                  uri: `http://192.168.0.104:4000/${profileData.profilePicture}`,
+                  uri: `http://192.168.1.5:3000/${profileData.profilePicture}`,
                 }}
                 className="w-24 h-24 rounded-full"
               />

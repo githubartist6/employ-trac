@@ -60,7 +60,7 @@ const EmployeeTaskScreen = () => {
     try {
       const token = await AsyncStorage.getItem("token");
       const response = await fetch(
-        `http://192.168.0.101:4000/tasks/employee/${employeeId}`,
+        `http://192.168.1.5:3000/tasks/employee/${employeeId}`,
         {
           headers: {
             Authorization: `Bearer ${token}`,
@@ -83,7 +83,7 @@ const EmployeeTaskScreen = () => {
     try {
       const token = await AsyncStorage.getItem("token");
       const response = await fetch(
-        `http://192.168.0.101:4000/employee/${employeeId}`,
+        `http://192.168.1.5:3000/employee/${employeeId}`,
         {
           headers: {
             Authorization: `Bearer ${token}`,
@@ -316,7 +316,7 @@ const EmployeeTaskScreen = () => {
           <Image
             source={{
               uri: userProfile?.profilePicture
-                ? `http://192.168.0.101:4000/${userProfile.profilePicture}`
+                ? `http://192.168.1.5:3000/${userProfile.profilePicture}`
                 : "https://images.unsplash.com/photo-1494790108377-be9c29b29330?w=900&auto=format&fit=crop&q=60&ixlib=rb-4.1.0&ixid=M3wxMjA3fDB8MHxzZWFyY2h8M3x8dXNlcnxlbnwwfHwwfHx8MA%3D%3D",
             }}
             style={{ width: 50, height: 50, borderRadius: 25 }}

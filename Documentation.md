@@ -624,7 +624,7 @@ const token = await AsyncStorage.getItem('userToken');
 ```typescript
 // Base API instance with default headers
 const api = axios.create({
-  baseURL: 'http://your-backend-url:3000',
+  baseURL: 'http://192.168.1.5:3000',
   timeout: 10000,
   headers: {
     'Content-Type': 'application/json',

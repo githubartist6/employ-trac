@@ -79,7 +79,7 @@ const AdminPasswordOtpVerification = () => {
 
           try {
             const response = await fetch(
-              `http://192.168.0.103:4000/admin/verify-otp`,
+              `http://192.168.1.5:3000/admin/verify-otp`,
               {
                 method: "POST",
                 headers: {
@@ -112,7 +112,7 @@ const AdminPasswordOtpVerification = () => {
           onPress={async () => {
             try {
               const response = await fetch(
-                `http://192.168.0.103:4000/admin/forgot-password`,
+                `http://192.168.1.5:3000/admin/forgot-password`,
                 {
                   method: "POST",
                   headers: {

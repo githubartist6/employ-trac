@@ -25,45 +25,78 @@ const AdminLoginScreen = () => {
   const navigation =
     useNavigation<NativeStackNavigationProp<RootStackParamList>>();
 
-  const handleAdminLogin = async () => {
-    try {
-      const response = await fetch(`http://192.168.0.101:4000/admin/login`, {
+  
+const handleAdminLogin = async () => {
+  try {
+    if (!email.trim() || !password.trim()) {
+      Alert.alert("Error", "Please enter email and password");
+      return;
+    }
+
+    const response = await fetch(
+      "http://192.168.1.5:3000/admin/login",
+      {
         method: "POST",
         headers: {
           "Content-Type": "application/json",
         },
-        body: JSON.stringify({ email, password }),
-      });
-      let data = null;
-      try {
-        data = await response.json();
-      } catch (err) {
-        data = null;
+        body: JSON.stringify({
+          email: email.trim(),
+          password,
+        }),
       }
+    );
 
-      if (!response.ok) {
-        const serverMessage =
-          data?.message ||
-          data?.error ||
-          JSON.stringify(data) ||
-          "Network error. Please try again.";
-        throw new Error(serverMessage);
-      }
+    console.log("LOGIN STATUS:", response.status);
 
-      // Store token in AsyncStorage (admin endpoint returns { admin, token })
-      const token = data?.token || data?.data?.token;
-      if (token) {
-        await AsyncStorage.setItem("token", token);
-      }
-      navigation.navigate("AdminDashboard");
-    } catch (error) {
-      console.error(error);
-      Alert.alert(
-        "Error",
-        error instanceof Error ? error.message : "An unknown error occurred"
+    const responseText = await response.text();
+    console.log("LOGIN RAW RESPONSE:", responseText);
+
+    let data;
+
+    try {
+      data = responseText ? JSON.parse(responseText) : {};
+    } catch {
+      throw new Error("Invalid response received from server");
+    }
+
+    console.log("LOGIN DATA:", data);
+
+    if (!response.ok) {
+      throw new Error(
+        data?.message ||
+        data?.error ||
+        "Login failed. Please check your credentials."
       );
     }
-  };
+
+    const token = data?.token || data?.data?.token;
+    const admin = data?.admin || data?.data?.admin;
+
+    if (!token) {
+      throw new Error("Login successful but authentication token not received");
+    }
+
+    await AsyncStorage.setItem("token", token);
+
+    if (admin) {
+      await AsyncStorage.setItem("admin", JSON.stringify(admin));
+    }
+
+    Alert.alert("Success", "Login successful!");
+
+    navigation.navigate("AdminDashboard");
+
+  } catch (error: any) {
+    console.error("ADMIN LOGIN ERROR:", error);
+
+    Alert.alert(
+      "Login Error",
+      error?.message || "Unable to connect to server"
+    );
+  }
+};
+
 
   return (
     <View style={styles.container}>

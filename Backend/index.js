@@ -1,6 +1,6 @@
 const dotenv = require("dotenv");
 dotenv.config();
-
+const path = require("path");
 const express = require("express");
 const mongoose = require("mongoose");
 const cors = require("cors");
@@ -32,24 +32,11 @@ require("./models/notification.model");
 // Middleware
 // Parse JSON first, then log it in a safe way (avoid express.raw which may leave a Buffer)
 app.use(express.json());
-app.use((req, res, next) => {
-  const contentType = req.headers["content-type"] || "";
-  if (contentType.toLowerCase().includes("application/json")) {
-    try {
-      console.log("Raw body:", JSON.stringify(req.body));
-    } catch (err) {
-      console.log(
-        "Raw body (raw):",
-        req.body && req.body.toString ? req.body.toString() : req.body
-      );
-    } a
-  }
-  next();
-});
+
 app.use(cors());
 
 // Serve static files from uploads directory
-app.use("/uploads", express.static("uploads"));
+app.use("/uploads", express.static(path.join(__dirname, "uploads")));
 
 // Routes
 const adminRoutes = require("./routes/admin.route");

@@ -69,7 +69,7 @@ const AdminAttendanceScreen = () => {
 
   const fetchAllAttendance = async () => {
     try {
-      let url = "http://192.168.0.101:4000/admin/all-attendance";
+      let url = "http://192.168.1.5:3000/admin/all-attendance";
       if (startDateString && endDateString) {
         url += `?startDate=${startDateString}&endDate=${endDateString}`;
       }
@@ -183,7 +183,7 @@ const AdminAttendanceScreen = () => {
           <Image
             source={{
               uri: item.employee.profilePicture
-                ? `http://192.168.0.101:4000/${item.employee.profilePicture}`
+                ? `http://192.168.1.5:3000/${item.employee.profilePicture}`
                 : "https://images.unsplash.com/photo-1494790108377-be9c29b29330?w=900&auto=format&fit=crop&q=60&ixlib=rb-4.1.0&ixid=M3wxMjA3fDB8MHxzZWFyY2h8M3x8dXNlcnxlbnwwfHwwfHx8MA%3D%3D",
             }}
             className="w-12 h-12 rounded-full"

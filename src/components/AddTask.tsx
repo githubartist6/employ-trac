@@ -111,7 +111,7 @@ const AddTask: React.FC<AddTaskProps> = ({ onClose, onSubmit }) => {
         dueDate: formData.dueDate || null,
       };
 
-      const response = await fetch("http://192.168.0.101:4000/tasks", {
+      const response = await fetch("http://192.168.1.5:3000/tasks", {
         method: "POST",
         headers: {
           Authorization: `Bearer ${token}`,

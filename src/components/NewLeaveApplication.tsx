@@ -128,7 +128,7 @@ const NewLeaveApplication: React.FC<NewLeaveApplicationProps> = ({
           );
           return;
         }
-        const response = await fetch("http://192.168.0.101:4000/leave/submit", {
+        const response = await fetch("http://192.168.1.5:3000/leave/submit", {
           method: "POST",
           headers: {
             Authorization: `Bearer ${token}`,

@@ -55,7 +55,7 @@ const EmployeeManagementScreen = () => {
         setError("Authentication token not found. Please log in again.");
         return;
       }
-      const res = await fetch(`http://192.168.0.104:4000/employee`, {
+      const res = await fetch(`http://192.168.1.5:3000/employee`, {
         headers: {
           Authorization: `Bearer ${token}`,
         },
@@ -171,7 +171,7 @@ const EmployeeManagementScreen = () => {
         <Image
           source={{
             uri: item?.profilePicture
-              ? `http://192.168.0.104:4000/${item.profilePicture}`
+              ? `http://192.168.1.5:3000/${item.profilePicture}`
               : "https://via.placeholder.com/48",
           }}
           className="w-14 h-14 rounded-full mr-3"

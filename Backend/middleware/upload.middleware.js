@@ -14,18 +14,17 @@ const storage = multer.diskStorage({
 });
 
 // File filter to allow only certain file types
-const fileFilter = (req, file, cb) => {
-  // Allow common document and image types
-  const allowedTypes = /jpeg|jpg|png|gif|pdf|doc|docx|xls|xlsx/;
-  const extname = allowedTypes.test(path.extname(file.originalname).toLowerCase());
-  const mimetype = allowedTypes.test(file.mimetype);
 
-  if (mimetype && extname) {
-    return cb(null, true);
+const fileFilter = (req, file, cb) => {
+  const allowedTypes = ["image/jpeg", "image/png", "image/gif"];
+
+  if (allowedTypes.includes(file.mimetype)) {
+    cb(null, true);
   } else {
-    cb(new Error('Invalid file type. Only images and documents are allowed.'));
+    cb(new Error("Only JPG, PNG and GIF images are allowed."));
   }
 };
+
 
 // Create multer instance
 const upload = multer({

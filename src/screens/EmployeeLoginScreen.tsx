@@ -27,7 +27,7 @@ const EmployeeLoginScreen = () => {
 
   const handleEmployeeLogin = async () => {
     try {
-      const response = await fetch(`http://192.168.0.101:4000/employee/login`, {
+      const response = await fetch(`http://192.168.1.5:3000/employee/login`, {
         method: "POST",
         headers: {
           "Content-Type": "application/json",

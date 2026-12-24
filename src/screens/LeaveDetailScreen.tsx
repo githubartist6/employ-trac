@@ -55,7 +55,7 @@ const LeaveDetailScreen = () => {
       }
 
       const response = await fetch(
-        `http://192.168.0.101:4000/leave/${leaveId}`,
+        `http://192.168.1.5:3000/leave/${leaveId}`,
         {
           method: "GET",
           headers: {

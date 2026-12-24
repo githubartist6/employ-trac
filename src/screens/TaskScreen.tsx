@@ -158,7 +158,7 @@ export default function TaskScreen() {
   const fetchTasks = async () => {
     try {
       const token = await AsyncStorage.getItem("token");
-      const response = await fetch("http://192.168.0.101:4000/tasks/my", {
+      const response = await fetch("http://192.168.1.5:3000/tasks/my", {
         headers: {
           Authorization: `Bearer ${token}`,
         },
@@ -205,7 +205,7 @@ export default function TaskScreen() {
     try {
       const token = await AsyncStorage.getItem("token");
       const response = await fetch(
-        `http://192.168.0.101:4000/tasks/${taskId}`,
+        `http://192.168.1.5:3000/tasks/${taskId}`,
         {
           method: "PUT",
           headers: {
