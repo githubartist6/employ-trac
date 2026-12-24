@@ -27,7 +27,7 @@ const EmployeeLoginScreen = () => {
 
   const handleEmployeeLogin = async () => {
     try {
-      const response = await fetch(`http://192.168.1.5:3000/employee/login`, {
+      const response = await fetch(`https://employ-trac.onrender.com/employee/login`, {
         method: "POST",
         headers: {
           "Content-Type": "application/json",

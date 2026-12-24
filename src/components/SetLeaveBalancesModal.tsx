@@ -62,7 +62,7 @@ const SetLeaveBalancesModal: React.FC<SetLeaveBalancesModalProps> = ({
 
       const updatePromises = selectedEmployees.map(async (employee) => {
         const response = await fetch(
-          `http://192.168.1.5:3000/employee/${employee.id}`,
+          `https://employ-trac.onrender.com/employee/${employee.id}`,
           {
             method: "PUT",
             headers: {

@@ -53,7 +53,7 @@ export default function ReportsAnalytics() {
   const [exportLoading, setExportLoading] = useState<string | null>(null);
 
   // API base URL
-  const API_BASE_URL = "http://192.168.1.5:3000";
+  const API_BASE_URL = "https://employ-trac.onrender.com";
 
   // Fetch all analytics data
   const fetchAnalyticsData = async () => {

@@ -53,7 +53,7 @@ const LeaveScreen = () => {
         return;
       }
       const response = await fetch(
-        "http://192.168.1.5:3000/employee/dashboard",
+        "https://employ-trac.onrender.com/employee/dashboard",
         {
           method: "GET",
           headers: {

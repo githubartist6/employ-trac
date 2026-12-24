@@ -60,7 +60,7 @@ const SettingsScreen = () => {
       const token = await AsyncStorage.getItem("token");
       if (token) {
         const response = await axios.get(
-          `http://192.168.1.5:3000/employee/dashboard`,
+          `https://employ-trac.onrender.com/employee/dashboard`,
           {
             headers: { Authorization: `Bearer ${token}` },
           }
@@ -83,7 +83,7 @@ const SettingsScreen = () => {
       const token = await AsyncStorage.getItem("token");
       if (token) {
         const response = await axios.get(
-          `http://192.168.1.5:3000/leave/balance`,
+          `https://employ-trac.onrender.com/leave/balance`,
           {
             headers: { Authorization: `Bearer ${token}` },
           }
@@ -106,7 +106,7 @@ const SettingsScreen = () => {
         const endOfMonth = new Date(now.getFullYear(), now.getMonth() + 1, 0);
 
         const response = await axios.get(
-          `http://192.168.1.5:3000/attendance/my?startDate=${
+          `https://employ-trac.onrender.com/attendance/my?startDate=${
             startOfMonth.toISOString().split("T")[0]
           }&endDate=${endOfMonth.toISOString().split("T")[0]}`,
           {
@@ -135,7 +135,7 @@ const SettingsScreen = () => {
     try {
       const token = await AsyncStorage.getItem("token");
       if (token) {
-        const response = await axios.get(`http://192.168.1.5:3000/tasks/my`, {
+        const response = await axios.get(`https://employ-trac.onrender.com/tasks/my`, {
           headers: { Authorization: `Bearer ${token}` },
         });
         const tasks = response.data;
@@ -243,7 +243,7 @@ const SettingsScreen = () => {
       }
 
       const response = await axios.put(
-        `http://192.168.1.5:3000/employee/${profileData._id}`,
+        `https://employ-trac.onrender.com/employee/${profileData._id}`,
         formData,
         {
           headers: {
@@ -331,7 +331,7 @@ const SettingsScreen = () => {
             {profileData?.profilePicture ? (
               <Image
                 source={{
-                  uri: `http://192.168.1.5:3000/${profileData.profilePicture}`,
+                  uri: `https://employ-trac.onrender.com/${profileData.profilePicture}`,
                 }}
                 className="w-24 h-24 rounded-full"
               />

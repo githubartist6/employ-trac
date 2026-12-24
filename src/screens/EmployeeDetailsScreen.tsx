@@ -31,7 +31,7 @@ import * as ImagePicker from "expo-image-picker";
 import { useNavigation, useRoute } from "@react-navigation/native";
 import AsyncStorage from "@react-native-async-storage/async-storage";
 
-const API_URL = "http://192.168.1.5:3000";
+const API_URL = "https://employ-trac.onrender.com";
 
 const EmployeeDetailsScreen = () => {
   const navigation = useNavigation();

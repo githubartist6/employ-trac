@@ -51,7 +51,7 @@ const NotificationDetailsScreen = () => {
       }
 
       const response = await fetch(
-        `http://192.168.1.5:3000/notifications/${notificationId}`,
+        `https://employ-trac.onrender.com/notifications/${notificationId}`,
         {
           method: 'GET',
           headers: {

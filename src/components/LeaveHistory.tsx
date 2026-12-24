@@ -73,7 +73,7 @@ const LeaveHistory: React.FC<LeaveHistoryProps> = ({
         return;
       }
 
-      const response = await fetch("http://192.168.1.5:3000/leave", {
+      const response = await fetch("https://employ-trac.onrender.com/leave", {
         method: "GET",
         headers: {
           Authorization: `Bearer ${token}`,

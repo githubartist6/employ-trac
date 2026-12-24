@@ -62,7 +62,7 @@ const AttendanceCheckIn = ({ employeeId }: { employeeId?: string }) => {
       if (!token) return;
 
       const response = await fetch(
-        "http://192.168.1.5:3000/attendance/today",
+        "https://employ-trac.onrender.com/attendance/today",
         {
           method: "GET",
           headers: {
@@ -164,7 +164,7 @@ const AttendanceCheckIn = ({ employeeId }: { employeeId?: string }) => {
       const checkInTimeStr = new Date().toTimeString().split(" ")[0]; // HH:MM:SS format
 
       const response = await fetch(
-        "http://192.168.1.5:3000/attendance/checkin",
+        "https://employ-trac.onrender.com/attendance/checkin",
         {
           method: "POST",
           headers: {
@@ -250,7 +250,7 @@ const AttendanceCheckIn = ({ employeeId }: { employeeId?: string }) => {
       const checkOutTimeStr = new Date().toTimeString().split(" ")[0]; // HH:MM:SS format
 
       const response = await fetch(
-        "http://192.168.1.5:3000/attendance/checkout",
+        "https://employ-trac.onrender.com/attendance/checkout",
         {
           method: "PUT",
           headers: {

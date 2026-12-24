@@ -52,7 +52,7 @@ export default function ForgotPasswordScreen({ navigation }: any) {
         onPress={async () => {
           try {
             const response = await fetch(
-              `http://192.168.1.5:3000/admin/forgot-password`,
+              `https://employ-trac.onrender.com/admin/forgot-password`,
               {
                 method: "POST",
                 headers: {

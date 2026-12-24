@@ -63,7 +63,7 @@ const AdminDashboard = () => {
     setLoadingStats(true);
     setStatsError(null);
     try {
-      const res = await fetch(`http://192.168.1.5:3000/admin/overview`);
+      const res = await fetch(`https://employ-trac.onrender.com/admin/overview`);
       if (!res.ok) throw new Error(`Status ${res.status}`);
       const body = await res.json();
       if (body && body.success && body.data) {
@@ -85,7 +85,7 @@ const AdminDashboard = () => {
     setLoadingLeaves(true);
     setLeavesError(null);
     try {
-      const res = await fetch(`http://192.168.1.5:3000/admin/recent-leaves`);
+      const res = await fetch(`https://employ-trac.onrender.com/admin/recent-leaves`);
       if (!res.ok) throw new Error(`Status ${res.status}`);
       const body = await res.json();
       if (body && body.success && body.data) {
@@ -100,7 +100,7 @@ const AdminDashboard = () => {
             id: leave._id,
             employeeName: leave.employee.name,
             profilePicture: leave.employee.profilePicture
-              ? `http://192.168.1.5:3000/${leave.employee.profilePicture}`
+              ? `https://employ-trac.onrender.com/${leave.employee.profilePicture}`
               : "https://images.unsplash.com/photo-1494790108377-be9c29b29330?w=900&auto=format&fit=crop&q=60&ixlib=rb-4.1.0&ixid=M3wxMjA3fDB8MHxzZWFyY2h8M3x8dXNlcnxlbnwwfHwwfHx8MA%3D%3D",
             type: leave.leaveType,
             startDate: leave.startDate.split("T")[0],
@@ -125,7 +125,7 @@ const AdminDashboard = () => {
     setReimbursementsError(null);
     try {
       const res = await fetch(
-        `http://192.168.1.5:3000/admin/recent-reimbursements`
+        `https://employ-trac.onrender.com/admin/recent-reimbursements`
       );
       if (!res.ok) throw new Error(`Status ${res.status}`);
       const body = await res.json();
@@ -134,7 +134,7 @@ const AdminDashboard = () => {
           id: reimburse._id,
           employeeName: reimburse.employee.name,
           profilePicture: reimburse.employee.profilePicture
-            ? `http://192.168.1.5:3000/${reimburse.employee.profilePicture}`
+            ? `https://employ-trac.onrender.com/${reimburse.employee.profilePicture}`
             : "https://images.unsplash.com/photo-1494790108377-be9c29b29330?w=900&auto=format&fit=crop&q=60&ixlib=rb-4.1.0&ixid=M3wxMjA3fDB8MHxzZWFyY2h8M3x8dXNlcnxlbnwwfHwwfHx8MA%3D%3D",
           category: reimburse.reimburseType,
           amount: ` ₹${reimburse.totalAmount}`,
@@ -159,7 +159,7 @@ const AdminDashboard = () => {
     setAttendancesError(null);
     try {
       const res = await fetch(
-        `http://192.168.1.5:3000/admin/recent-attendance`
+        `https://employ-trac.onrender.com/admin/recent-attendance`
       );
       if (!res.ok) throw new Error(`Status ${res.status}`);
       const body = await res.json();
@@ -169,7 +169,7 @@ const AdminDashboard = () => {
           id: attendance._id,
           employeeName: attendance.employee.name,
           profilePicture: attendance.employee.profilePicture
-            ? `http://192.168.1.5:3000/${attendance.employee.profilePicture}`
+            ? `https://employ-trac.onrender.com/${attendance.employee.profilePicture}`
             : "https://images.unsplash.com/photo-1494790108377-be9c29b29330?w=900&auto=format&fit=crop&q=60&ixlib=rb-4.1.0&ixid=M3wxMjA3fDB8MHxzZWFyY2h8M3x8dXNlcnxlbnwwfHwwfHx8MA%3D%3D",
           date: attendance.date.split("T")[0],
           checkInTime: attendance.checkInTime,
@@ -193,7 +193,7 @@ const AdminDashboard = () => {
       const token = await AsyncStorage.getItem("token");
       if (!token) return;
       const response = await fetch(
-        `http://192.168.1.5:3000/notifications/admin`,
+        `https://employ-trac.onrender.com/notifications/admin`,
         {
           method: "GET",
           headers: {

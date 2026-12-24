@@ -72,7 +72,7 @@ const EmployeeTaskDetailScreen = () => {
     try {
       const token = await AsyncStorage.getItem("token");
       const response = await fetch(
-        `http://192.168.1.5:3000/tasks/${taskId}`,
+        `https://employ-trac.onrender.com/tasks/${taskId}`,
         {
           headers: {
             Authorization: `Bearer ${token}`,
@@ -114,7 +114,7 @@ const EmployeeTaskDetailScreen = () => {
       if (!token) return;
 
       const response = await fetch(
-        `http://192.168.1.5:3000/tasks/${taskId}/comments`,
+        `https://employ-trac.onrender.com/tasks/${taskId}/comments`,
         {
           method: "GET",
           headers: {
@@ -144,7 +144,7 @@ const EmployeeTaskDetailScreen = () => {
       if (!token) return;
 
       const response = await fetch(
-        `http://192.168.1.5:3000/tasks/${taskId}/comments`,
+        `https://employ-trac.onrender.com/tasks/${taskId}/comments`,
         {
           method: "POST",
           headers: {

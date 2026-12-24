@@ -62,7 +62,7 @@ const NotificationScreen = () => {
         Alert.alert('Error', 'Authentication required. Please login again.');
         return;
       }
-      const response = await fetch(`http://192.168.1.5:3000/notifications/user/${userId}`, {
+      const response = await fetch(`https://employ-trac.onrender.com/notifications/user/${userId}`, {
         method: 'GET',
         headers: {
           Authorization: `Bearer ${token}`,
@@ -84,7 +84,7 @@ const NotificationScreen = () => {
     try {
       const token = await AsyncStorage.getItem('token');
       if (!token) return;
-      await fetch(`http://192.168.1.5:3000/notifications/${notificationId}/read`, {
+      await fetch(`https://employ-trac.onrender.com/notifications/${notificationId}/read`, {
         method: 'PUT',
         headers: {
           Authorization: `Bearer ${token}`,

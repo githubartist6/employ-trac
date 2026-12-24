@@ -82,7 +82,7 @@ const ReimburseScreen = () => {
         return;
       }
 
-      const response = await fetch(`http://192.168.1.5:3000/reimburse`, {
+      const response = await fetch(`https://employ-trac.onrender.com/reimburse`, {
         method: "GET",
         headers: {
           Authorization: `Bearer ${token}`,

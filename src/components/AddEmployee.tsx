@@ -105,7 +105,7 @@ const AddEmployee: React.FC<AddEmployeeProps> = ({
       const payload = { ...newEmployee };
 
       const response = await axios.post(
-        "http://192.168.1.5:3000/employee",
+        "https://employ-trac.onrender.com/employee",
         payload,
         config
       );

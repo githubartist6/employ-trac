@@ -37,12 +37,12 @@ const LeaveBalance = ({
       const token = await AsyncStorage.getItem("token");
       if (!token) return;
 
-      let profileUrl = "http://192.168.1.5:3000/employee/dashboard";
-      let leavesUrl = "http://192.168.1.5:3000/leave";
+      let profileUrl = "https://employ-trac.onrender.com/employee/dashboard";
+      let leavesUrl = "https://employ-trac.onrender.com/leave";
 
       if (employeeId) {
-        profileUrl = `http://192.168.1.5:3000/employee/${employeeId}`;
-        leavesUrl = `http://192.168.1.5:3000/leave/all/${employeeId}`;
+        profileUrl = `https://employ-trac.onrender.com/employee/${employeeId}`;
+        leavesUrl = `https://employ-trac.onrender.com/leave/all/${employeeId}`;
       }
 
       // Fetch profile for total leaves
