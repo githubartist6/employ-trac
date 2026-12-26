@@ -8,8 +8,10 @@ const { createServer } = require("http");
 const { Server } = require("socket.io");
 const { connectDB } = require("./config/db");
 
+
 const app = express();
 const server = createServer(app);
+
 const io = new Server(server, {
   cors: {
     origin: "*", // Adjust for production
@@ -47,6 +49,12 @@ app.use("/employee", employeeRoutes);
 
 const leaveRoutes = require("./routes/leave.route");
 app.use("/leave", leaveRoutes);
+
+const taskRoutes = require("./routes/task.route");
+app.use("/tasks", taskRoutes);
+
+const analyticsRoutes = require("./routes/analytics.route");
+app.use("/analytics", analyticsRoutes);
 
 const reimburseRoutes = require("./routes/reimburse.route");
 app.use("/reimburse", reimburseRoutes);
