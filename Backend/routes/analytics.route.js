@@ -1,4 +1,3 @@
-
 const express = require("express");
 const router = express.Router();
 
@@ -39,6 +38,12 @@ router.get(
   "/recent-reports",
   authenticateToken,
   analyticsController.getRecentReports
+);
+
+router.post(
+  "/export-report",
+  authenticateToken,
+  analyticsController.exportReport
 );
 
 module.exports = router;
