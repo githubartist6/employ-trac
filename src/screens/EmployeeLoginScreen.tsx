@@ -9,6 +9,7 @@ import {
   Platform,
   Alert,
 } from "react-native";
+import { CommonActions } from "@react-navigation/native";
 import { Eye, EyeOff, Mail, Lock } from "lucide-react-native";
 
 import AsyncStorage from "@react-native-async-storage/async-storage";
@@ -26,46 +27,65 @@ const EmployeeLoginScreen = () => {
     useNavigation<NativeStackNavigationProp<RootStackParamList>>();
 
   const handleEmployeeLogin = async () => {
-    try {
-      const response = await fetch(`https://employ-trac.onrender.com/employee/login`, {
+  try {
+    if (!email.trim() || !password.trim()) {
+      Alert.alert("Error", "Please enter email and password");
+      return;
+    }
+
+    const response = await fetch(
+      "https://employ-trac.onrender.com/employee/login",
+      {
         method: "POST",
         headers: {
           "Content-Type": "application/json",
         },
-        body: JSON.stringify({ email, password }),
-      });
-      let data = null;
-      try {
-        data = await response.json();
-      } catch (err) {
-        // if response is not JSON
-        data = null;
+        body: JSON.stringify({
+          email: email.trim(),
+          password,
+        }),
       }
+    );
 
-      if (!response.ok) {
-        const serverMessage =
-          data?.message ||
-          data?.error ||
-          (data && data.message) ||
-          JSON.stringify(data) ||
-          "Network error. Please try again.";
-        throw new Error(serverMessage);
-      }
-      // Store token and userId in AsyncStorage
-      if (data?.success && data.data && data.data.token) {
-        await AsyncStorage.setItem("token", data.data.token);
-        await AsyncStorage.setItem("userId", data.data.employee._id);
-      }
-      // Navigate to EmployeeDashboard
-      navigation.navigate("EmployeeDashboard");
-    } catch (error) {
-      console.error(error);
-      Alert.alert(
-        "Error",
-        error instanceof Error ? error.message : "An unknown error occurred"
+    const data = await response.json();
+
+    if (!response.ok) {
+      throw new Error(
+        data?.message || data?.error || "Login failed"
       );
     }
-  };
+
+    if (!data?.success || !data?.data?.token) {
+      throw new Error("Invalid login response from server");
+    }
+
+    await AsyncStorage.setItem("token", data.data.token);
+
+    if (data.data.employee?._id) {
+      await AsyncStorage.setItem(
+        "userId",
+        data.data.employee._id
+      );
+    }
+
+    navigation.dispatch(
+      CommonActions.reset({
+        index: 0,
+        routes: [{ name: "EmployeeDashboard" }],
+      })
+    );
+
+  } catch (error) {
+    console.error("Employee Login Error:", error);
+
+    Alert.alert(
+      "Login Error",
+      error instanceof Error
+        ? error.message
+        : "An unknown error occurred"
+    );
+  }
+};
 
   return (
     <View style={styles.container}>

@@ -1,296 +1,174 @@
-// import React, { useState, useRef } from "react";
-// import {
-//   View,
-//   Text,
-//   TouchableOpacity,
-//   Dimensions,
-//   FlatList,
-//   StyleSheet,
-//   SafeAreaView,
-//   Image,
-// } from "react-native";
-// import { LinearGradient } from "expo-linear-gradient";
-// import { useSharedValue } from "react-native-reanimated";
 
-// const { width, height } = Dimensions.get("window");
-
-// const DATA = [
-//   {
-//     id: "1",
-//     title: "Welcome to Workmate!",
-//     description:
-//       "Make Smart Decisions! Set clear timelines for projects and celebrate your achievements!",
-
-//     colors: ["#8B5CF6", "#6366F1"] as const,
-//   },
-//   {
-//     id: "2",
-//     title: "Manage Stress Effectively",
-//     description:
-//       "Stay Balanced! Track your workload and maintain a healthy stress level with ease.",
-
-//     colors: ["#7C3AED", "#4F46E5"] as const,
-//   },
-//   {
-//     id: "3",
-//     title: "Plan for Success",
-//     description:
-//       "Your Journey Starts Here! Earn achievement badges as you conquer your tasks.",
-
-//     colors: ["#6D28D9", "#4338CA"] as const,
-//   },
-//   {
-//     id: "4",
-//     title: "Navigate Your Work Journey",
-//     description:
-//       "Increase your work management & career development radically.",
-//     colors: ["#5B21B6", "#3730A3"] as const,
-//   },
-// ];
-
-// const OnboardingItem = ({ item }: { item: (typeof DATA)[0] }) => {
-//   return (
-//     <View
-//       style={{
-//         width,
-//         flex: 1,
-//         alignItems: "center",
-//         justifyContent: "center",
-//         padding: 2,
-//       }}
-//     >
-//       {/* Images above text */}
-//       <View
-//         style={{ position: "relative", alignSelf: "center", marginTop: 50 }}
-//       >
-//         <Image
-//           source={require("../../assets/Today Meeting.png")}
-//           style={{
-//             width: 300,
-//             height: 400,
-//             objectFit: "contain",
-//           }}
-//         />
-//         <Image
-//           source={require("../../assets/Today Task.png")}
-//           style={{
-//             position: "absolute",
-//             left: 85,
-//             top: 8,
-//             width: 220,
-//             height: 400,
-//             objectFit: "contain",
-//           }}
-//         />
-//       </View>
-//       <View style={styles.textContainer}>
-//         <Text style={styles.title}>{item.title}</Text>
-//         <Text style={styles.description}>{item.description}</Text>
-//       </View>
-//     </View>
-//   );
-// };
-
-// const OnboardingScreen = () => {
-//   const [currentIndex, setCurrentIndex] = useState(0);
-//   const scrollX = useSharedValue(0);
-//   const slidesRef = useRef<FlatList>(null);
-
-//   const handleNext = () => {
-//     if (currentIndex < DATA.length - 1) {
-//       slidesRef.current?.scrollToIndex({ index: currentIndex + 1 });
-//     }
-//   };
-
-//   const handleSkip = () => {
-//     slidesRef.current?.scrollToIndex({ index: DATA.length - 1 });
-//   };
-
-//   return (
-//     <View style={styles.container}>
-//       <LinearGradient
-//         colors={DATA[currentIndex].colors as const}
-//         style={StyleSheet.absoluteFill}
-//       />
-
-//       <SafeAreaView style={{ flex: 1 }}>
-//         <FlatList
-//           data={DATA}
-//           renderItem={({ item }) => <OnboardingItem item={item} />}
-//           horizontal
-//           showsHorizontalScrollIndicator={false}
-//           pagingEnabled
-//           bounces={false}
-//           keyExtractor={(item) => item.id}
-//           onScroll={(event) => {
-//             scrollX.value = event.nativeEvent.contentOffset.x;
-//           }}
-//           onMomentumScrollEnd={(event) => {
-//             const index = Math.round(event.nativeEvent.contentOffset.x / width);
-//             setCurrentIndex(index);
-//           }}
-//           ref={slidesRef}
-//         />
-
-//         {/* Footer */}
-//         <View style={styles.footer}>
-//           {/* Pagination */}
-//           <View style={styles.pagination}>
-//             {DATA.map((_, i) => (
-//               <View
-//                 key={i}
-//                 style={[
-//                   styles.dot,
-//                   {
-//                     width: i === currentIndex ? 20 : 8,
-//                     opacity: i === currentIndex ? 1 : 0.4,
-//                   },
-//                 ]}
-//               />
-//             ))}
-//           </View>
-
-//           {currentIndex === DATA.length - 1 ? (
-//             <View style={styles.buttonGroup}>
-//               <TouchableOpacity style={styles.primaryButton}>
-//                 <Text style={styles.primaryButtonText}>Sign In</Text>
-//               </TouchableOpacity>
-//               <TouchableOpacity style={styles.outlineButton}>
-//                 <Text style={styles.outlineButtonText}>Sign Up</Text>
-//               </TouchableOpacity>
-//             </View>
-//           ) : (
-//             <View style={styles.buttonGroup}>
-//               <TouchableOpacity
-//                 style={styles.primaryButton}
-//                 onPress={handleNext}
-//               >
-//                 <Text style={styles.primaryButtonText}>Next</Text>
-//               </TouchableOpacity>
-//               <TouchableOpacity style={styles.skipButton} onPress={handleSkip}>
-//                 <Text style={styles.skipButtonText}>Skip</Text>
-//               </TouchableOpacity>
-//             </View>
-//           )}
-//         </View>
-//       </SafeAreaView>
-//     </View>
-//   );
-// };
-
-// const styles = StyleSheet.create({
-//   container: {
-//     flex: 1,
-//   },
-//   mockLines: {
-//     width: "100%",
-//     marginTop: 30,
-//     gap: 12,
-//   },
-//   line: {
-//     height: 8,
-//     backgroundColor: "rgba(255,255,255,0.2)",
-//     borderRadius: 4,
-//   },
-//   textContainer: {
-//     // paddingHorizontal: 40,
-//     alignItems: "center",
-//     // marginTop: 40,
-//   },
-//   title: {
-//     fontSize: 28,
-//     fontWeight: "800",
-//     color: "white",
-//     textAlign: "center",
-//     marginBottom: 16,
-//   },
-//   description: {
-//     fontSize: 16,
-//     color: "rgba(255,255,255,0.8)",
-//     textAlign: "center",
-//     lineHeight: 24,
-//   },
-//   footer: {
-//     paddingHorizontal: 20,
-//     paddingBottom: 40,
-//   },
-//   pagination: {
-//     flexDirection: "row",
-//     height: 64,
-//     justifyContent: "center",
-//     alignItems: "center",
-//   },
-//   dot: {
-//     height: 8,
-//     borderRadius: 4,
-//     backgroundColor: "white",
-//     marginHorizontal: 4,
-//   },
-//   buttonGroup: {
-//     gap: 12,
-//   },
-//   primaryButton: {
-//     backgroundColor: "white",
-//     height: 56,
-//     borderRadius: 28,
-//     justifyContent: "center",
-//     alignItems: "center",
-//     shadowColor: "#000",
-//     shadowOffset: { width: 0, height: 4 },
-//     shadowOpacity: 0.1,
-//     shadowRadius: 8,
-//   },
-//   primaryButtonText: {
-//     color: "#6366F1",
-//     fontSize: 18,
-//     fontWeight: "700",
-//   },
-//   outlineButton: {
-//     height: 56,
-//     borderRadius: 28,
-//     borderWidth: 1,
-//     borderColor: "rgba(255,255,255,0.5)",
-//     justifyContent: "center",
-//     alignItems: "center",
-//   },
-//   outlineButtonText: {
-//     color: "white",
-//     fontSize: 18,
-//     fontWeight: "600",
-//   },
-//   skipButton: {
-//     alignItems: "center",
-//     paddingVertical: 10,
-//   },
-//   skipButtonText: {
-//     color: "rgba(255,255,255,0.7)",
-//     fontSize: 16,
-//     fontWeight: "500",
-//   },
-// });
-
-// export default OnboardingScreen;
-
-import React from "react";
-import { View, Text, TouchableOpacity, StyleSheet } from "react-native";
+import React, { useEffect, useRef } from "react";
+import {
+  View,
+  Text,
+  TouchableOpacity,
+  StyleSheet,
+  Animated,
+  Easing,
+  StatusBar,
+} from "react-native";
 import { useNavigation } from "@react-navigation/native";
 import { RootStackParamList } from "../navigation/AppNavigator";
 import { NavigationProp } from "@react-navigation/native";
+import { Users, CalendarCheck, BriefcaseBusiness, Building2, ArrowRight } from "lucide-react-native";
+
 const SplashScreen = () => {
   const navigation = useNavigation<NavigationProp<RootStackParamList>>();
 
+  // Animation values
+  const fadeAnim = useRef(new Animated.Value(0)).current;
+  const slideAnim = useRef(new Animated.Value(35)).current;
+  const iconScale = useRef(new Animated.Value(0.7)).current;
+  const pulseAnim = useRef(new Animated.Value(1)).current;
+  const buttonScale = useRef(new Animated.Value(1)).current;
+
+  useEffect(() => {
+    // Screen entrance animation
+    Animated.parallel([
+      Animated.timing(fadeAnim, {
+        toValue: 1,
+        duration: 900,
+        useNativeDriver: true,
+      }),
+      Animated.timing(slideAnim, {
+        toValue: 0,
+        duration: 900,
+        easing: Easing.out(Easing.cubic),
+        useNativeDriver: true,
+      }),
+      Animated.spring(iconScale, {
+        toValue: 1,
+        friction: 5,
+        tension: 50,
+        useNativeDriver: true,
+      }),
+    ]).start();
+
+    // Subtle icon pulse
+    Animated.loop(
+      Animated.sequence([
+        Animated.timing(pulseAnim, {
+          toValue: 1.06,
+          duration: 1800,
+          useNativeDriver: true,
+        }),
+        Animated.timing(pulseAnim, {
+          toValue: 1,
+          duration: 1800,
+          useNativeDriver: true,
+        }),
+      ])
+    ).start();
+  }, []);
+
+  const handleNext = () => {
+    navigation.navigate("GetStarted" as never);
+  };
+
+  const handlePressIn = () => {
+    Animated.spring(buttonScale, {
+      toValue: 0.95,
+      useNativeDriver: true,
+    }).start();
+  };
+
+  const handlePressOut = () => {
+    Animated.spring(buttonScale, {
+      toValue: 1,
+      friction: 4,
+      useNativeDriver: true,
+    }).start();
+  };
+
   return (
     <View style={styles.container}>
-      <Text style={styles.title}>Welcome to HRMS</Text>
-      <Text style={styles.subtitle}>
-        Your comprehensive Human Resource Management System
-      </Text>
-      <TouchableOpacity
-        style={styles.button}
-        onPress={() => navigation.navigate("GetStarted" as never)}
+      <StatusBar
+        backgroundColor="#3B82F6"
+        barStyle="light-content"
+      />
+
+      {/* Decorative background circles */}
+      <View style={styles.circleOne} />
+      <View style={styles.circleTwo} />
+      <View style={styles.circleThree} />
+
+      <Animated.View
+        style={[
+          styles.content,
+          {
+            opacity: fadeAnim,
+            transform: [{ translateY: slideAnim }],
+          },
+        ]}
       >
-        <Text style={styles.buttonText}>Next</Text>
-      </TouchableOpacity>
+        {/* HRMS Icon */}
+        <Animated.View
+          style={[
+            styles.iconContainer,
+            {
+              transform: [
+                { scale: Animated.multiply(iconScale, pulseAnim) },
+              ],
+            },
+          ]}
+        >
+          <View style={styles.iconInner}>
+            <Building2 size={55} color="#3B82F6" strokeWidth={1.8} />
+          </View>
+        </Animated.View>
+
+        {/* Small feature icons */}
+        <View style={styles.featureRow}>
+          <View style={styles.featureIcon}>
+            <Users size={21} color="white" />
+          </View>
+          <View style={styles.featureIcon}>
+            <CalendarCheck size={21} color="white" />
+          </View>
+          <View style={styles.featureIcon}>
+            <BriefcaseBusiness size={21} color="white" />
+          </View>
+        </View>
+
+        {/* Welcome Text */}
+        <Text style={styles.title}>Welcome to HRMS</Text>
+
+        <Text style={styles.subtitle}>
+          Your comprehensive Human Resource Management System
+        </Text>
+
+        <View style={styles.divider} />
+
+        <Text style={styles.description}>
+          Manage your workforce, track attendance, organize tasks
+          and make your workplace smarter.
+        </Text>
+
+        {/* Next Button */}
+        <Animated.View
+          style={[
+            styles.buttonWrapper,
+            { transform: [{ scale: buttonScale }] },
+          ]}
+        >
+          <TouchableOpacity
+            style={styles.button}
+            activeOpacity={0.9}
+            onPress={handleNext}
+            onPressIn={handlePressIn}
+            onPressOut={handlePressOut}
+          >
+            <Text style={styles.buttonText}>Get Started</Text>
+            <ArrowRight size={21} color="#3B82F6" />
+          </TouchableOpacity>
+        </Animated.View>
+
+        <Text style={styles.footerText}>
+          SIMPLIFY YOUR WORKPLACE
+        </Text>
+      </Animated.View>
     </View>
   );
 };
@@ -298,33 +176,150 @@ const SplashScreen = () => {
 const styles = StyleSheet.create({
   container: {
     flex: 1,
+    backgroundColor: "#3B82F6",
     justifyContent: "center",
     alignItems: "center",
-    backgroundColor: "#3B82F6", // blue-500
+    overflow: "hidden",
   },
+
+  circleOne: {
+    position: "absolute",
+    width: 280,
+    height: 280,
+    borderRadius: 140,
+    backgroundColor: "rgba(255,255,255,0.07)",
+    top: -100,
+    right: -90,
+  },
+
+  circleTwo: {
+    position: "absolute",
+    width: 220,
+    height: 220,
+    borderRadius: 110,
+    backgroundColor: "rgba(255,255,255,0.06)",
+    bottom: -60,
+    left: -90,
+  },
+
+  circleThree: {
+    position: "absolute",
+    width: 100,
+    height: 100,
+    borderRadius: 50,
+    borderWidth: 1,
+    borderColor: "rgba(255,255,255,0.15)",
+    top: "18%",
+    left: "8%",
+  },
+
+  content: {
+    width: "100%",
+    alignItems: "center",
+    paddingHorizontal: 28,
+  },
+
+  iconContainer: {
+    width: 125,
+    height: 125,
+    borderRadius: 35,
+    backgroundColor: "rgba(255,255,255,0.20)",
+    justifyContent: "center",
+    alignItems: "center",
+    marginBottom: 35,
+  },
+
+  iconInner: {
+    width: 100,
+    height: 100,
+    borderRadius: 28,
+    backgroundColor: "white",
+    justifyContent: "center",
+    alignItems: "center",
+  },
+
+  featureRow: {
+    flexDirection: "row",
+    gap: 16,
+    marginBottom: 28,
+  },
+
+  featureIcon: {
+    width: 43,
+    height: 43,
+    borderRadius: 14,
+    backgroundColor: "rgba(255,255,255,0.18)",
+    justifyContent: "center",
+    alignItems: "center",
+    borderWidth: 1,
+    borderColor: "rgba(255,255,255,0.15)",
+  },
+
   title: {
     color: "white",
-    fontSize: 36,
-    fontWeight: "bold",
-    marginBottom: 16,
-  },
-  subtitle: {
-    color: "white",
-    fontSize: 18,
-    marginBottom: 48,
+    fontSize: 34,
+    fontWeight: "800",
     textAlign: "center",
-    paddingHorizontal: 16,
+    letterSpacing: -0.8,
+    marginBottom: 14,
   },
-  button: {
+
+  subtitle: {
+    color: "rgba(255,255,255,0.90)",
+    fontSize: 17,
+    lineHeight: 26,
+    textAlign: "center",
+    paddingHorizontal: 10,
+  },
+
+  divider: {
+    width: 48,
+    height: 4,
+    borderRadius: 5,
     backgroundColor: "white",
-    paddingHorizontal: 32,
-    paddingVertical: 16,
-    borderRadius: 8,
+    marginVertical: 25,
   },
+
+  description: {
+    color: "rgba(255,255,255,0.82)",
+    fontSize: 14,
+    lineHeight: 23,
+    textAlign: "center",
+    paddingHorizontal: 12,
+    marginBottom: 40,
+  },
+
+  buttonWrapper: {
+    width: "100%",
+  },
+
+  button: {
+    height: 58,
+    borderRadius: 16,
+    backgroundColor: "white",
+    flexDirection: "row",
+    alignItems: "center",
+    justifyContent: "center",
+    gap: 12,
+    elevation: 5,
+    shadowColor: "#1E40AF",
+    shadowOffset: { width: 0, height: 4 },
+    shadowOpacity: 0.2,
+    shadowRadius: 8,
+  },
+
   buttonText: {
-    color: "#3B82F6", // blue-500
-    fontSize: 18,
-    fontWeight: "600",
+    color: "#3B82F6",
+    fontSize: 17,
+    fontWeight: "700",
+  },
+
+  footerText: {
+    color: "rgba(255,255,255,0.65)",
+    fontSize: 10,
+    fontWeight: "700",
+    letterSpacing: 2,
+    marginTop: 35,
   },
 });
 

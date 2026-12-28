@@ -26,6 +26,7 @@ import {
   Key,
 } from "lucide-react-native";
 import { SafeAreaView } from "react-native-safe-area-context";
+import { CommonActions } from "@react-navigation/native";
 import AsyncStorage from "@react-native-async-storage/async-storage";
 import { useNavigation } from "@react-navigation/native";
 import { NativeStackNavigationProp } from "@react-navigation/native-stack";
@@ -38,9 +39,9 @@ const AdminSettings = () => {
   const [notificationsEnabled, setNotificationsEnabled] = useState(true);
   const [emailNotifications, setEmailNotifications] = useState(true);
   const [pushNotifications, setPushNotifications] = useState(true);
-  const [darkMode, setDarkMode] = useState(false);
   const [securityAlerts, setSecurityAlerts] = useState(true);
   const [reportNotifications, setReportNotifications] = useState(true);
+  
 
   const [profileData, setProfileData] = useState({
     name: "",
@@ -67,7 +68,6 @@ const AdminSettings = () => {
     setEmailNotifications((previousState) => !previousState);
   const togglePushNotifications = () =>
     setPushNotifications((previousState) => !previousState);
-  const toggleDarkMode = () => setDarkMode((previousState) => !previousState);
   const toggleSecurityAlerts = () =>
     setSecurityAlerts((previousState) => !previousState);
   const toggleReportNotifications = () =>
@@ -177,7 +177,10 @@ const AdminSettings = () => {
   }, []);
 
   const handleLogout = () => {
-    Alert.alert("Logout", "Are you sure you want to logout?", [
+  Alert.alert(
+    "Logout",
+    "Are you sure you want to logout?",
+    [
       {
         text: "Cancel",
         style: "cancel",
@@ -186,13 +189,29 @@ const AdminSettings = () => {
         text: "Logout",
         style: "destructive",
         onPress: async () => {
-          await AsyncStorage.removeItem("token");
-          navigation.navigate("AdminLogin");
+          try {
+            await AsyncStorage.multiRemove([
+              "token",
+              "user",
+              "employee",
+              "admin",
+            ]);
+
+            navigation.dispatch(
+              CommonActions.reset({
+                index: 0,
+                routes: [{ name: "AdminLogin" }],
+              })
+            );
+          } catch (error) {
+            console.error("Admin logout error:", error);
+            Alert.alert("Error", "Unable to logout. Please try again.");
+          }
         },
       },
-    ]);
-  };
-
+    ]
+  );
+};
   return (
     <SafeAreaView className="flex-1 bg-gray-50">
       <ScrollView
@@ -236,45 +255,83 @@ const AdminSettings = () => {
           </View>
         </View>
 
+       
         {/* Profile Information */}
-        <View className="bg-white rounded-xl shadow-sm mb-6">
-          <TouchableOpacity className="flex-row items-center justify-between p-4 border-b border-gray-100">
-            <View className="flex-row items-center">
-              <User size={20} color="#2196F3" />
-              <Text className="text-gray-800 font-medium ml-3">
-                Profile Information
-              </Text>
-            </View>
-            <ChevronRight size={20} color="#9E9E9E" />
-          </TouchableOpacity>
+<View className="bg-white rounded-xl shadow-sm mb-6">
+  <View className="flex-row items-center justify-between p-4 border-b border-gray-100">
+    <View className="flex-row items-center">
+      <User size={20} color="#2196F3" />
+      <Text className="text-gray-800 font-medium ml-3">
+        Profile Information
+      </Text>
+    </View>
+    <ChevronRight size={20} color="#9E9E9E" />
+  </View>
 
-          <View className="p-4">
-            <View className="flex-row items-center mb-3">
-              <Mail size={18} color="#9E9E9E" />
-              <Text className="text-gray-600 flex-1 ml-3">
-                {profileData.email}
-              </Text>
-            </View>
-            <View className="flex-row items-center mb-3">
-              <Phone size={18} color="#9E9E9E" />
-              <Text className="text-gray-600 flex-1 ml-3">
-                {profileData.phone}
-              </Text>
-            </View>
-            <View className="flex-row items-center mb-3">
-              <Briefcase size={18} color="#9E9E9E" />
-              <Text className="text-gray-600 flex-1 ml-3">
-                {profileData.position}
-              </Text>
-            </View>
-            <View className="flex-row items-center">
-              <MapPin size={18} color="#9E9E9E" />
-              <Text className="text-gray-600 flex-1 ml-3">
-                {profileData.address}
-              </Text>
-            </View>
+  <View className="p-4">
+    {loadingProfile ? (
+      <Text className="text-gray-500 text-center">
+        Loading profile...
+      </Text>
+    ) : profileError ? (
+      <Text className="text-red-500 text-center">
+        {profileError}
+      </Text>
+    ) : (
+      <>
+        <View className="flex-row items-center mb-4">
+          <Mail size={18} color="#9E9E9E" />
+          <View className="ml-3 flex-1">
+            <Text className="text-gray-400 text-xs">Email Address</Text>
+            <Text className="text-gray-700 font-medium">
+              {profileData.email}
+            </Text>
           </View>
         </View>
+
+        <View className="flex-row items-center mb-4">
+          <Phone size={18} color="#9E9E9E" />
+          <View className="ml-3 flex-1">
+            <Text className="text-gray-400 text-xs">Phone Number</Text>
+            <Text className="text-gray-700 font-medium">
+              {profileData.phone}
+            </Text>
+          </View>
+        </View>
+
+        <View className="flex-row items-center mb-4">
+          <Briefcase size={18} color="#9E9E9E" />
+          <View className="ml-3 flex-1">
+            <Text className="text-gray-400 text-xs">Position</Text>
+            <Text className="text-gray-700 font-medium">
+              {profileData.position}
+            </Text>
+          </View>
+        </View>
+
+        <View className="flex-row items-center mb-4">
+          <Building size={18} color="#9E9E9E" />
+          <View className="ml-3 flex-1">
+            <Text className="text-gray-400 text-xs">Company</Text>
+            <Text className="text-gray-700 font-medium">
+              {profileData.department}
+            </Text>
+          </View>
+        </View>
+
+        <View className="flex-row items-center">
+          <MapPin size={18} color="#9E9E9E" />
+          <View className="ml-3 flex-1">
+            <Text className="text-gray-400 text-xs">Address</Text>
+            <Text className="text-gray-700 font-medium">
+              {profileData.address}
+            </Text>
+          </View>
+        </View>
+      </>
+    )}
+  </View>
+</View>
 
         {/* Notifications */}
         <View className="bg-white rounded-xl shadow-sm mb-6">
@@ -342,21 +399,9 @@ const AdminSettings = () => {
 
         {/* System Preferences */}
         <View className="bg-white rounded-xl shadow-sm mb-6">
-          <View className="flex-row items-center justify-between p-4 border-b border-gray-100">
-            <View className="flex-row items-center">
-              <Moon size={20} color="#2196F3" />
-              <Text className="text-gray-800 font-medium ml-3">Dark Mode</Text>
-            </View>
-            <Switch
-              trackColor={{ false: "#E0E0E0", true: "#2196F3" }}
-              thumbColor={darkMode ? "#FFFFFF" : "#F4F3F4"}
-              ios_backgroundColor="#E0E0E0"
-              onValueChange={toggleDarkMode}
-              value={darkMode}
-            />
-          </View>
 
-          <TouchableOpacity className="flex-row items-center justify-between p-4 border-b border-gray-100">
+          <TouchableOpacity onPress={() => navigation.navigate("UserManagement")}
+           className="flex-row items-center justify-between p-4 border-b border-gray-100">
             <View className="flex-row items-center">
               <Users size={20} color="#2196F3" />
               <Text className="text-gray-800 font-medium ml-3">
@@ -366,7 +411,8 @@ const AdminSettings = () => {
             <ChevronRight size={20} color="#9E9E9E" />
           </TouchableOpacity>
 
-          <TouchableOpacity className="flex-row items-center justify-between p-4">
+          <TouchableOpacity  onPress={() => navigation.navigate("CompanySettings")}
+           className="flex-row items-center justify-between p-4">
             <View className="flex-row items-center">
               <Building size={20} color="#2196F3" />
               <Text className="text-gray-800 font-medium ml-3">
@@ -379,7 +425,8 @@ const AdminSettings = () => {
 
         {/* Security & Privacy */}
         <View className="bg-white rounded-xl shadow-sm mb-6">
-          <TouchableOpacity className="flex-row items-center justify-between p-4 border-b border-gray-100">
+          <TouchableOpacity onPress={() => navigation.navigate("SecuritySettings")}
+          className="flex-row items-center justify-between p-4 border-b border-gray-100">
             <View className="flex-row items-center">
               <Lock size={20} color="#2196F3" />
               <Text className="text-gray-800 font-medium ml-3">
@@ -389,7 +436,8 @@ const AdminSettings = () => {
             <ChevronRight size={20} color="#9E9E9E" />
           </TouchableOpacity>
 
-          <TouchableOpacity className="flex-row items-center justify-between p-4 border-b border-gray-100">
+          <TouchableOpacity  onPress={() => navigation.navigate("AdminForgotPassword")} 
+          className="flex-row items-center justify-between p-4 border-b border-gray-100">
             <View className="flex-row items-center">
               <Key size={20} color="#2196F3" />
               <Text className="text-gray-800 font-medium ml-3">
@@ -399,7 +447,8 @@ const AdminSettings = () => {
             <ChevronRight size={20} color="#9E9E9E" />
           </TouchableOpacity>
 
-          <TouchableOpacity className="flex-row items-center justify-between p-4">
+          <TouchableOpacity onPress={() => navigation.navigate("PrivacyControls")}
+          className="flex-row items-center justify-between p-4">
             <View className="flex-row items-center">
               <Shield size={20} color="#2196F3" />
               <Text className="text-gray-800 font-medium ml-3">
@@ -412,7 +461,8 @@ const AdminSettings = () => {
 
         {/* Support & Information */}
         <View className="bg-white rounded-xl shadow-sm mb-6">
-          <TouchableOpacity className="flex-row items-center justify-between p-4 border-b border-gray-100">
+          <TouchableOpacity onPress={() => navigation.navigate("HelpSupport")}
+          className="flex-row items-center justify-between p-4 border-b border-gray-100">
             <View className="flex-row items-center">
               <HelpCircle size={20} color="#2196F3" />
               <Text className="text-gray-800 font-medium ml-3">
@@ -422,7 +472,9 @@ const AdminSettings = () => {
             <ChevronRight size={20} color="#9E9E9E" />
           </TouchableOpacity>
 
-          <TouchableOpacity className="flex-row items-center justify-between p-4">
+          <TouchableOpacity 
+            onPress={() => navigation.navigate("AboutHRMasterPro")}
+          className="flex-row items-center justify-between p-4">
             <View className="flex-row items-center">
               <Info size={20} color="#2196F3" />
               <Text className="text-gray-800 font-medium ml-3">

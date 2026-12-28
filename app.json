@@ -27,10 +27,15 @@
       "favicon": "./assets/favicon.png"
     },
     "extra": {
-      "router": {},
+      "router": {
+        "asyncRoutes": {
+          "web": true
+        }
+      },
       "eas": {
-        "projectId": "3fd8affa-d7e8-40d4-a77b-5261eed413a8"
+        "projectId": "48461f88-beed-4aef-b41d-a776f09542fc"
       }
-    }
+    },
+    "owner": "aksharartiste"
   }
 }

@@ -1,50 +1,83 @@
-import React, { useState, useEffect } from "react";
+
+import React, { useState, useEffect, useCallback } from "react";
 import {
   View,
   Text,
   ScrollView,
   TouchableOpacity,
-  StyleSheet,
-  Dimensions,
-  Image,
-  FlatList,
+  ActivityIndicator,
   Alert,
   RefreshControl,
   Modal,
-  SafeAreaView,
+  StatusBar,
 } from "react-native";
+import { SafeAreaView } from "react-native-safe-area-context";
+
 import { LinearGradient } from "expo-linear-gradient";
 import { useNavigation } from "@react-navigation/native";
 import { NativeStackNavigationProp } from "@react-navigation/native-stack";
 import AsyncStorage from "@react-native-async-storage/async-storage";
+
 import { RootStackParamList } from "../navigation/AppNavigator";
+
 import {
   Clipboard,
-  Calendar,
   CheckSquare,
   Clock,
   PlusCircle,
   Smile,
-  Users,
   Frown,
   Meh,
+  CalendarDays,
+  ChevronRight,
 } from "lucide-react-native";
+
 import AddTask from "../components/AddTask";
 
-const { width } = Dimensions.get("window");
+interface Task {
+  _id: string;
+  title: string;
+  status: string;
+  priority: string;
+  createdAt: string;
+  createdBy?: {
+    name?: string;
+  };
+  progress?: number;
+}
 
 const SmallStat = ({ icon, label, value, color }: any) => (
-  <View style={styles.statCard}>
-    <View style={[styles.statTop, { backgroundColor: color }]}>{icon}</View>
-    <Text style={styles.statValue}>{value}</Text>
-    <Text style={styles.statLabel}>{label}</Text>
+  <View className="flex-1 items-center justify-center py-3">
+    <View
+      className="mb-2 items-center justify-center rounded-xl p-3"
+      style={{ backgroundColor: color }}
+    >
+      {icon}
+    </View>
+
+    <Text className="text-xl font-extrabold text-gray-900">
+      {value}
+    </Text>
+
+    <Text className="mt-1 text-center text-xs font-medium text-gray-500">
+      {label}
+    </Text>
   </View>
 );
 
 const TaskCard = ({ item, onPress, onUpdateStatus }: any) => {
   const formatDate = (dateString: string) => {
+    if (!dateString) return "Date unavailable";
+
     const date = new Date(dateString);
-    return date.toLocaleDateString("en-US", { month: "short", day: "numeric" });
+
+    if (isNaN(date.getTime())) return "Date unavailable";
+
+    return date.toLocaleDateString("en-US", {
+      month: "short",
+      day: "numeric",
+      year: "numeric",
+    });
   };
 
   const getProgress = () => {
@@ -60,126 +93,260 @@ const TaskCard = ({ item, onPress, onUpdateStatus }: any) => {
     }
   };
 
-  const renderActionButton = () => {
-    if (item.status === "To Do") {
-      return (
-        <TouchableOpacity
-          style={[styles.actionButton, styles.startButton]}
-          onPress={() => onUpdateStatus(item._id, "In Progress")}
-        >
-          <Text style={styles.actionButtonText}>Start</Text>
-        </TouchableOpacity>
-      );
-    } else if (item.status === "In Progress") {
-      return (
-        <TouchableOpacity
-          style={[styles.actionButton, styles.completeButton]}
-          onPress={() => onUpdateStatus(item._id, "Done")}
-        >
-          <Text style={styles.actionButtonText}>Complete</Text>
-        </TouchableOpacity>
-      );
+  const getStatusStyle = () => {
+    switch (item.status) {
+      case "To Do":
+        return {
+          backgroundColor: "#F4F0FF",
+          color: "#7B61FF",
+        };
+
+      case "In Progress":
+        return {
+          backgroundColor: "#EEF7FF",
+          color: "#2196F3",
+        };
+
+      case "Done":
+        return {
+          backgroundColor: "#E9FFF0",
+          color: "#34C759",
+        };
+
+      default:
+        return {
+          backgroundColor: "#F1F5F9",
+          color: "#64748B",
+        };
     }
-    return null;
   };
 
+  const getPriorityStyle = () => {
+    switch (item.priority?.toLowerCase()) {
+      case "high":
+        return {
+          backgroundColor: "#FFEAEA",
+          color: "#D32F2F",
+        };
+
+      case "medium":
+        return {
+          backgroundColor: "#FFF6E5",
+          color: "#F9A825",
+        };
+
+      case "low":
+        return {
+          backgroundColor: "#E9FFF0",
+          color: "#2E7D32",
+        };
+
+      default:
+        return {
+          backgroundColor: "#F1F5F9",
+          color: "#64748B",
+        };
+    }
+  };
+
+  const statusStyle = getStatusStyle();
+  const priorityStyle = getPriorityStyle();
+
   return (
-    <View style={styles.taskCard}>
-      <TouchableOpacity style={styles.taskTouchable} onPress={onPress}>
-        <View style={styles.taskLeft}>
-          <View style={styles.taskIconWrap}>
-            <Clipboard size={18} color="#6B46FF" />
+    
+    <View className="mb-4 overflow-hidden rounded-2xl border border-gray-100 bg-white p-4 shadow-sm">
+
+      <TouchableOpacity
+        activeOpacity={0.75}
+        onPress={onPress}
+      >
+        <View className="flex-row items-start">
+
+          <View className="mr-3 h-12 w-12 items-center justify-center rounded-xl bg-[#F4F0FF]">
+            <Clipboard size={21} color="#6B46FF" />
           </View>
-        </View>
-        <View style={styles.taskBody}>
-          <View style={styles.taskHeader}>
+
+          <View className="flex-1">
             <Text
-              style={styles.taskTitle}
+              className="text-base font-bold leading-6 text-gray-900"
               numberOfLines={2}
-              ellipsizeMode="tail"
             >
               {item.title}
             </Text>
-            <View style={styles.badgeRow}>
-              <View style={styles.statusBadge}>
-                <Clock size={12} color="#6B46FF" />
-                <Text style={styles.statusText}>{item.status}</Text>
+
+            <View className="mt-2 flex-row flex-wrap items-center">
+
+              <View
+                className="mb-1 mr-2 flex-row items-center rounded-full px-3 py-1.5"
+                style={{ backgroundColor: statusStyle.backgroundColor }}
+              >
+                <Clock size={12} color={statusStyle.color} />
+
+                <Text
+                  className="ml-1.5 text-xs font-bold"
+                  style={{ color: statusStyle.color }}
+                >
+                  {item.status}
+                </Text>
               </View>
-              <View style={styles.priorityBadge}>
-                <Text style={styles.priorityText}>{item.priority}</Text>
+
+              <View
+                className="mb-1 rounded-full px-3 py-1.5"
+                style={{ backgroundColor: priorityStyle.backgroundColor }}
+              >
+                <Text
+                  className="text-xs font-bold"
+                  style={{ color: priorityStyle.color }}
+                >
+                  {item.priority || "Normal"} Priority
+                </Text>
               </View>
+
             </View>
           </View>
-          <View style={styles.taskFooter}>
-            <View style={styles.meta}>
-              <Text style={styles.metaText}>
-                Created: {formatDate(item.createdAt)}
-              </Text>
-              <Text style={styles.metaDot}>•</Text>
-              <Text style={styles.metaText}>
-                By: {item.createdBy?.name || "Unknown"}
-              </Text>
-            </View>
+
+          <ChevronRight size={19} color="#9CA3AF" />
+
+        </View>
+
+        <View className="mt-4 flex-row flex-wrap items-center border-t border-gray-100 pt-3">
+
+          <View className="mr-4 flex-row items-center">
+            <CalendarDays size={14} color="#9CA3AF" />
+
+            <Text className="ml-1.5 text-xs text-gray-500">
+              {formatDate(item.createdAt)}
+            </Text>
           </View>
-          <View style={styles.progressBarBackground}>
+
+          <Text
+            className="flex-1 text-xs text-gray-500"
+            numberOfLines={1}
+          >
+            By: {item.createdBy?.name || "Unknown"}
+          </Text>
+
+        </View>
+
+        <View className="mt-4">
+
+          <View className="mb-2 flex-row items-center justify-between">
+            <Text className="text-xs font-semibold text-gray-500">
+              Task Progress
+            </Text>
+
+            <Text className="text-xs font-bold text-[#6B46FF]">
+              {getProgress()}%
+            </Text>
+          </View>
+
+          <View className="h-2 overflow-hidden rounded-full bg-gray-100">
             <View
-              style={[styles.progressFill, { width: `${getProgress()}%` }]}
+              className="h-full rounded-full bg-[#6B46FF]"
+              style={{ width: `${getProgress()}%` }}
             />
           </View>
+
         </View>
       </TouchableOpacity>
-      {renderActionButton()}
+
+      {item.status !== "Done" && (
+        <View className="mt-4 flex-row justify-end border-t border-gray-100 pt-3">
+
+          {item.status === "To Do" && (
+            <TouchableOpacity
+              activeOpacity={0.8}
+              onPress={() => onUpdateStatus(item._id, "In Progress")}
+              className="min-w-[115px] flex-row items-center justify-center rounded-xl bg-[#2196F3] px-5 py-3"
+            >
+              <Text className="text-sm font-bold text-white">
+                Start Task
+              </Text>
+
+              <ChevronRight size={16} color="white" />
+            </TouchableOpacity>
+          )}
+
+          {item.status === "In Progress" && (
+            <TouchableOpacity
+              activeOpacity={0.8}
+              onPress={() => onUpdateStatus(item._id, "Done")}
+              className="min-w-[115px] flex-row items-center justify-center rounded-xl bg-[#34C759] px-5 py-3"
+            >
+              <CheckSquare size={16} color="white" />
+
+              <Text className="ml-2 text-sm font-bold text-white">
+                Complete
+              </Text>
+            </TouchableOpacity>
+          )}
+
+        </View>
+      )}
+
+      {item.status === "Done" && (
+        <View className="mt-4 flex-row items-center justify-center rounded-xl bg-[#E9FFF0] py-3">
+          <CheckSquare size={16} color="#34C759" />
+
+          <Text className="ml-2 text-sm font-bold text-[#34C759]">
+            Task Completed
+          </Text>
+        </View>
+      )}
+
     </View>
   );
 };
 
-interface Task {
-  _id: string;
-  title: string;
-  status: string;
-  priority: string;
-  createdAt: string;
-  createdBy: {
-    name: string;
-  };
-  progress: number;
-}
-
 export default function TaskScreen() {
   const navigation =
     useNavigation<NativeStackNavigationProp<RootStackParamList>>();
+
   const [tab, setTab] = useState("To Do");
   const [tasks, setTasks] = useState<Task[]>([]);
   const [loading, setLoading] = useState(true);
   const [refreshing, setRefreshing] = useState(false);
-  const [counts, setCounts] = useState({ todo: 0, inprogress: 0, done: 0 });
+
+  const [counts, setCounts] = useState({
+    todo: 0,
+    inprogress: 0,
+    done: 0,
+  });
+
   const [showModal, setShowModal] = useState(false);
 
-  const fetchTasks = async () => {
+  const fetchTasks = useCallback(async () => {
     try {
       const token = await AsyncStorage.getItem("token");
-      const response = await fetch("https://employ-trac.onrender.com/tasks/my", {
-        headers: {
-          Authorization: `Bearer ${token}`,
-        },
-      });
+
+      if (!token) {
+        Alert.alert("Error", "Please login again.");
+        return;
+      }
+
+      const response = await fetch(
+        "https://employ-trac.onrender.com/tasks/my",
+        {
+          method: "GET",
+          headers: {
+            Authorization: `Bearer ${token}`,
+          },
+        }
+      );
+
       const data = await response.json();
+
       if (response.ok) {
-        setTasks(data);
-        // Calculate counts
-        const todoCount = data.filter(
-          (task: Task) => task.status === "To Do"
-        ).length;
-        const inProgressCount = data.filter(
-          (task: Task) => task.status === "In Progress"
-        ).length;
-        const doneCount = data.filter(
-          (task: Task) => task.status === "Done"
-        ).length;
+        const taskList = Array.isArray(data) ? data : [];
+
+        setTasks(taskList);
+
         setCounts({
-          todo: todoCount,
-          inprogress: inProgressCount,
-          done: doneCount,
+          todo: taskList.filter((t: Task) => t.status === "To Do").length,
+          inprogress: taskList.filter(
+            (t: Task) => t.status === "In Progress"
+          ).length,
+          done: taskList.filter((t: Task) => t.status === "Done").length,
         });
       } else {
         Alert.alert("Error", data.error || "Failed to fetch tasks");
@@ -188,22 +355,26 @@ export default function TaskScreen() {
       Alert.alert("Error", "Failed to fetch tasks");
     } finally {
       setLoading(false);
+      setRefreshing(false);
     }
-  };
+  }, []);
 
   useEffect(() => {
     fetchTasks();
-  }, []);
+  }, [fetchTasks]);
 
   const onRefresh = async () => {
     setRefreshing(true);
     await fetchTasks();
-    setRefreshing(false);
   };
 
-  const updateTaskStatus = async (taskId: string, newStatus: string) => {
+  const updateTaskStatus = async (
+    taskId: string,
+    newStatus: string
+  ) => {
     try {
       const token = await AsyncStorage.getItem("token");
+
       const response = await fetch(
         `https://employ-trac.onrender.com/tasks/${taskId}`,
         {
@@ -215,8 +386,15 @@ export default function TaskScreen() {
           body: JSON.stringify({ status: newStatus }),
         }
       );
+
       if (response.ok) {
-        await fetchTasks(); // Refresh the tasks list
+        await fetchTasks();
+
+        if (newStatus === "In Progress") {
+          setTab("In Progress");
+        } else if (newStatus === "Done") {
+          setTab("Done");
+        }
       } else {
         Alert.alert("Error", "Failed to update task status");
       }
@@ -225,428 +403,352 @@ export default function TaskScreen() {
     }
   };
 
-  const filteredTasks = tasks.filter((t: Task) => t.status === tab);
+  const filteredTasks = tasks.filter(
+    (task) => task.status === tab
+  );
+
+  const total = counts.todo + counts.inprogress + counts.done;
+
+  const completionPercentage =
+    total === 0 ? 0 : Math.round((counts.done / total) * 100);
 
   const getTaskStatus = () => {
-    const total = counts.todo + counts.inprogress + counts.done;
-    const completed = counts.done;
-    if (total === 0)
-      return { text: "Good", icon: <Smile size={12} color="#1B873F" /> };
-    if (completed === total)
-      return { text: "Good", icon: <Smile size={12} color="#1B873F" /> };
-    if (completed >= total / 2)
-      return { text: "Okay", icon: <Meh size={12} color="#FFA500" /> };
-    return { text: "Poor", icon: <Frown size={12} color="#FF0000" /> };
-  };
+    if (total === 0 || counts.done === total) {
+      return {
+        text: "Good",
+        icon: <Smile size={15} color="#1B873F" />,
+      };
+    }
 
-  const getSmiley = () => {
-    const total = counts.todo + counts.inprogress + counts.done;
-    const completed = counts.done;
-    if (total === 0 || completed === total) return "😊";
-    if (completed >= total / 2) return "😐";
-    return "😢";
+    if (counts.done >= total / 2) {
+      return {
+        text: "Okay",
+        icon: <Meh size={15} color="#FFA500" />,
+      };
+    }
+
+    return {
+      text: "Poor",
+      icon: <Frown size={15} color="#FF0000" />,
+    };
   };
 
   const renderHeader = () => (
     <View>
+
       <LinearGradient
         colors={["#7B61FF", "#5B3BFF"]}
-        style={styles.header}
         start={{ x: 0, y: 0 }}
         end={{ x: 1, y: 1 }}
+        style={{
+          paddingTop: 25,
+          paddingBottom: 24,
+          paddingHorizontal: 18,
+          borderBottomLeftRadius: 28,
+          borderBottomRightRadius: 28,
+        }}
       >
-        <View style={styles.headerTop}>
-          <View>
-            <Text style={styles.title}>Challenges Awaiting</Text>
-            <Text style={styles.subtitle}>Let's tackle your to do list</Text>
+
+        <View className="mb-5 flex-row items-center justify-between">
+
+          <View className="flex-1">
+            <Text className="text-2xl font-extrabold text-white">
+              Challenges Awaiting
+            </Text>
+
+            <Text className="mt-1 text-sm text-white/80">
+              Let's tackle your to do list
+            </Text>
           </View>
-          <View style={styles.headerIcon}>
-            <Users size={22} color="white" />
-          </View>
+
+          {/* Create Task button replaces Users icon */}
+          <TouchableOpacity
+            activeOpacity={0.8}
+            onPress={() => setShowModal(true)}
+            className="ml-3 flex-row items-center rounded-xl bg-white px-3 py-3"
+          >
+            <PlusCircle size={19} color="#6B46FF" />
+
+            <Text className="ml-1.5 text-xs font-extrabold text-[#6B46FF]">
+              Create Task
+            </Text>
+          </TouchableOpacity>
+
         </View>
 
-        <View style={styles.summaryCard}>
-          <View style={styles.summaryRow}>
+        <View className="rounded-2xl bg-white p-3 shadow-md">
+
+          <View className="flex-row items-center justify-between">
+
             <SmallStat
-              icon={<CheckSquare size={16} color="white" />}
+              icon={<CheckSquare size={19} color="white" />}
               label="To Do"
               value={counts.todo}
               color="#6B46FF"
             />
+
+            <View className="h-14 w-px bg-gray-100" />
+
             <SmallStat
-              icon={<Clock size={16} color="white" />}
+              icon={<Clock size={19} color="white" />}
               label="In Progress"
               value={counts.inprogress}
               color="#2196F3"
             />
+
+            <View className="h-14 w-px bg-gray-100" />
+
             <SmallStat
-              icon={<Clipboard size={16} color="white" />}
+              icon={<Clipboard size={19} color="white" />}
               label="Done"
               value={counts.done}
               color="#34C759"
             />
+
           </View>
+
         </View>
+
       </LinearGradient>
 
-      <View style={styles.content}>
-        <View style={styles.sprintCard}>
-          <View style={styles.sprintHeader}>
-            <Text style={styles.sprintTitle}>Sprint Burnout Stats</Text>
-            <View style={styles.goodPill}>
-              {getTaskStatus().icon}
-              <Text style={styles.goodText}>{getTaskStatus().text}</Text>
-            </View>
-          </View>
-          <Text style={styles.sprintDesc}>
-            You've completed 4 more tasks than usual, maintain your task with
-            your supervisor
-          </Text>
-          <View style={styles.sprintProgressRow}>
-            <Text style={styles.smiley}>{getSmiley()}</Text>
-            <View style={styles.sprintProgressBar}>
-              <View
-                style={[
-                  styles.sprintProgressFill,
-                  {
-                    width: `${counts.todo + counts.inprogress + counts.done === 0 ? 0 : (counts.done / (counts.todo + counts.inprogress + counts.done)) * 100}%`,
-                  },
-                ]}
-              />
-            </View>
-          </View>
-        </View>
+      <View className="px-4 pt-5">
 
-        <View style={styles.tabContainer}>
-          {["To Do", "In Progress", "Done"].map((tabName) => (
-            <TouchableOpacity
-              key={tabName}
-              onPress={() => setTab(tabName)}
-              style={[styles.tab, tab === tabName && styles.activeTab]}
-            >
-              <Text
-                style={[
-                  styles.tabText,
-                  tab === tabName && styles.activeTabText,
-                ]}
-              >
-                {tabName}
+        <View className="rounded-2xl border border-gray-100 bg-white p-4 shadow-sm">
+
+          <View className="flex-row items-center justify-between">
+
+            <View className="flex-1">
+              <Text className="text-base font-bold text-gray-900">
+                Sprint Burnout Stats
               </Text>
-              <View
-                style={[
-                  styles.badge,
-                  tab === tabName ? styles.activeBadge : styles.inactiveBadge,
-                ]}
-              >
-                <Text
-                  style={[
-                    styles.badgeText,
-                    tab === tabName && styles.activeBadgeText,
-                  ]}
-                >
-                  {tabName === "To Do"
-                    ? counts.todo
-                    : tabName === "In Progress"
-                      ? counts.inprogress
-                      : counts.done}
+
+              <Text className="mt-1 text-xs text-gray-500">
+                Your task completion overview
+              </Text>
+            </View>
+
+            <View className="flex-row items-center rounded-full bg-[#E9FFF0] px-3 py-2">
+              {getTaskStatus().icon}
+
+              <Text className="ml-1.5 text-xs font-bold text-[#1B873F]">
+                {getTaskStatus().text}
+              </Text>
+            </View>
+
+          </View>
+
+          <View className="mt-4 flex-row items-center">
+
+            <Text className="mr-3 text-2xl">
+              {total === 0 || counts.done === total
+                ? "😊"
+                : counts.done >= total / 2
+                ? "😐"
+                : "😢"}
+            </Text>
+
+            <View className="flex-1">
+
+              <View className="mb-2 flex-row items-center justify-between">
+                <Text className="text-xs font-medium text-gray-500">
+                  Overall Progress
+                </Text>
+
+                <Text className="text-xs font-bold text-[#6B46FF]">
+                  {completionPercentage}%
                 </Text>
               </View>
-            </TouchableOpacity>
-          ))}
+
+              <View className="h-2 overflow-hidden rounded-full bg-gray-100">
+                <View
+                  className="h-full rounded-full bg-[#6B46FF]"
+                  style={{ width: `${completionPercentage}%` }}
+                />
+              </View>
+
+            </View>
+
+          </View>
+
+          <Text className="mt-3 text-xs leading-5 text-gray-500">
+            {counts.done} out of {total} tasks completed.
+            Keep moving forward!
+          </Text>
+
         </View>
+
       </View>
+
+      <View className="px-4 pt-5">
+
+        <View className="flex-row rounded-2xl bg-gray-100 p-1.5">
+
+          {[
+            { name: "To Do", count: counts.todo },
+            { name: "In Progress", count: counts.inprogress },
+            { name: "Done", count: counts.done },
+          ].map((item) => {
+            const active = tab === item.name;
+
+            return (
+              <TouchableOpacity
+                key={item.name}
+                activeOpacity={0.8}
+                onPress={() => setTab(item.name)}
+                className={`flex-1 flex-row items-center justify-center rounded-xl px-1 py-3 ${
+                  active ? "bg-[#6B46FF]" : "bg-transparent"
+                }`}
+              >
+                <Text
+                  numberOfLines={1}
+                  className={`text-xs font-bold ${
+                    active ? "text-white" : "text-gray-600"
+                  }`}
+                >
+                  {item.name}
+                </Text>
+
+                <View
+                  className={`ml-1.5 min-w-[21px] items-center rounded-full px-1.5 py-1 ${
+                    active ? "bg-white/20" : "bg-gray-200"
+                  }`}
+                >
+                  <Text
+                    className={`text-[10px] font-bold ${
+                      active ? "text-white" : "text-gray-600"
+                    }`}
+                  >
+                    {item.count}
+                  </Text>
+                </View>
+              </TouchableOpacity>
+            );
+          })}
+
+        </View>
+
+      </View>
+
+      <View className="flex-row items-center justify-between px-5 pb-3 pt-5">
+
+        <View>
+          <Text className="text-lg font-extrabold text-gray-900">
+            {tab} Tasks
+          </Text>
+
+          <Text className="mt-1 text-xs text-gray-500">
+            {filteredTasks.length} tasks available
+          </Text>
+        </View>
+
+        <View className="rounded-xl bg-[#F4F0FF] px-3 py-2">
+          <Text className="text-xs font-bold text-[#6B46FF]">
+            {filteredTasks.length} Total
+          </Text>
+        </View>
+
+      </View>
+
     </View>
   );
 
-  return (
-    <SafeAreaView style={styles.container}>
+return (
+  <SafeAreaView
+    edges={["top"]}
+    className="flex-1 bg-[#7B61FF]"
+  >
+    <StatusBar
+      backgroundColor="#7B61FF"
+      barStyle="light-content"
+    />
+
+    <View className="flex-1 bg-[#F6F7FB]">
+      {/* Scrollable task content */}
       <ScrollView
-        style={{ flex: 1 }}
+        className="flex-1"
+        showsVerticalScrollIndicator={false}
+        keyboardShouldPersistTaps="handled"
+        contentContainerStyle={{
+          paddingBottom: 30,
+          flexGrow: 1,
+        }}
         refreshControl={
           <RefreshControl
             refreshing={refreshing}
-            onRefresh={() => {
-              setRefreshing(true);
-              fetchTasks();
-            }}
+            onRefresh={onRefresh}
+            colors={["#7B61FF"]}
+            tintColor="#7B61FF"
           />
         }
       >
         {renderHeader()}
 
-        <View style={styles.listSection}>
-          {filteredTasks.map((item) => (
-            <TaskCard
-              key={item._id}
-              item={item}
-              onPress={() =>
-                navigation.navigate("TaskDetail", { taskId: item._id })
-              }
-              onUpdateStatus={updateTaskStatus}
-            />
-          ))}
-          {filteredTasks.length === 0 && (
-            <View style={styles.emptyState}>
-              <Clock size={48} color="#cbd5e1" />
-              <Text style={styles.emptyText}>No records found in {tab}</Text>
+        <View className="px-4">
+          {loading ? (
+            <View className="items-center justify-center py-16">
+              <ActivityIndicator size="large" color="#7B61FF" />
+              <Text className="mt-3 text-sm font-medium text-gray-500">
+                Loading your tasks...
+              </Text>
+            </View>
+          ) : filteredTasks.length > 0 ? (
+            filteredTasks.map((item) => (
+              <TaskCard
+                key={item._id}
+                item={item}
+                onPress={() =>
+                  navigation.navigate("TaskDetail", {
+                    taskId: item._id,
+                  })
+                }
+                onUpdateStatus={updateTaskStatus}
+              />
+            ))
+          ) : (
+            <View className="items-center justify-center rounded-2xl border border-gray-100 bg-white px-5 py-12">
+              <View className="mb-4 h-20 w-20 items-center justify-center rounded-full bg-[#F4F0FF]">
+                <Clipboard size={35} color="#7B61FF" />
+              </View>
+
+              <Text className="text-base font-bold text-gray-900">
+                No {tab} Tasks
+              </Text>
+
+              <Text className="mt-2 text-center text-sm leading-5 text-gray-500">
+                There are no tasks in this section right now.
+              </Text>
+
+              {tab === "To Do" && (
+                <TouchableOpacity
+                  onPress={() => setShowModal(true)}
+                  className="mt-5 rounded-xl bg-[#6B46FF] px-5 py-3"
+                >
+                  <Text className="text-sm font-bold text-white">
+                    Create New Task
+                  </Text>
+                </TouchableOpacity>
+              )}
             </View>
           )}
         </View>
       </ScrollView>
 
-      <TouchableOpacity
-        style={styles.createButton}
-        onPress={() => setShowModal(true)}
-      >
-        <LinearGradient
-          colors={["#8E6BFF", "#6B46FF"]}
-          style={styles.createGradient}
-        >
-          <PlusCircle size={20} color="white" />
-          <Text style={styles.createText}>Create Task</Text>
-        </LinearGradient>
-      </TouchableOpacity>
-
+      {/* Add Task Modal */}
       <Modal
         visible={showModal}
         animationType="slide"
         presentationStyle="pageSheet"
         onRequestClose={() => setShowModal(false)}
       >
-        <AddTask onClose={() => setShowModal(false)} onSubmit={fetchTasks} />
+        <AddTask
+          onClose={() => setShowModal(false)}
+          onSubmit={() => {
+            setShowModal(false);
+            fetchTasks();
+          }}
+        />
       </Modal>
-    </SafeAreaView>
-  );
+    </View>
+  </SafeAreaView>
+);
 }
-
-const styles = StyleSheet.create({
-  container: { flex: 1, backgroundColor: "#F6F7FB" },
-  scroll: { paddingBottom: 40 },
-  header: {
-    paddingTop: 60,
-    paddingBottom: 18,
-    paddingHorizontal: 20,
-    borderBottomLeftRadius: 28,
-    borderBottomRightRadius: 28,
-  },
-  headerTop: {
-    flexDirection: "row",
-    justifyContent: "space-between",
-    alignItems: "center",
-    marginBottom: 14,
-  },
-  title: { color: "white", fontSize: 22, fontWeight: "700" },
-  subtitle: { color: "rgba(255,255,255,0.9)", marginTop: 4 },
-  headerIcon: {
-    backgroundColor: "rgba(255,255,255,0.12)",
-    padding: 8,
-    borderRadius: 20,
-  },
-  summaryCard: {
-    marginTop: 8,
-    backgroundColor: "white",
-    borderRadius: 16,
-    padding: 14,
-    shadowColor: "#000",
-    shadowOpacity: 0.05,
-    elevation: 2,
-  },
-  summaryRow: { flexDirection: "row", justifyContent: "space-between" },
-  statCard: {
-    width: (width - 64) / 3,
-    alignItems: "center",
-    paddingVertical: 8,
-  },
-  statTop: { padding: 8, borderRadius: 10, marginBottom: 8 },
-  statValue: { fontSize: 18, fontWeight: "700", color: "#212121" },
-  statLabel: { color: "#7B7B7B", marginTop: 4, fontSize: 12 },
-  content: { paddingHorizontal: 10, marginTop: 10 },
-  sprintCard: {
-    backgroundColor: "white",
-    borderRadius: 14,
-    padding: 14,
-  },
-  sprintHeader: {
-    flexDirection: "row",
-    justifyContent: "space-between",
-    alignItems: "center",
-  },
-  sprintTitle: { fontWeight: "700", color: "#212121" },
-  goodPill: {
-    flexDirection: "row",
-    alignItems: "center",
-    backgroundColor: "#E9FFF0",
-    paddingHorizontal: 10,
-    paddingVertical: 6,
-    borderRadius: 20,
-  },
-  goodText: {
-    color: "#1B873F",
-    marginLeft: 6,
-    fontWeight: "600",
-    fontSize: 12,
-  },
-  sprintDesc: { color: "#6B6B6B", marginTop: 8, fontSize: 13 },
-  sprintProgressRow: {
-    flexDirection: "row",
-    alignItems: "center",
-    marginTop: 12,
-  },
-  smiley: { fontSize: 20, marginRight: 10 },
-  sprintProgressBar: {
-    flex: 1,
-    height: 8,
-    backgroundColor: "#F0F0F0",
-    borderRadius: 6,
-    overflow: "hidden",
-  },
-  sprintProgressFill: {
-    height: 8,
-    backgroundColor: "#6B46FF",
-    borderRadius: 6,
-  },
-  tabs: {
-    flexDirection: "row",
-    justifyContent: "space-between",
-  },
-  tab: {
-    flexDirection: "row",
-    alignItems: "center",
-    justifyContent: "center",
-    paddingVertical: 12,
-    borderRadius: 12,
-    marginHorizontal: 0,
-  },
-  tabActive: { backgroundColor: "#6B46FF" },
-  tabText: { fontSize: 14, fontWeight: "600", color: "#64748b" },
-  tabTextActive: { color: "white" },
-  tabBadge: {
-    position: "absolute",
-    right: 12,
-    top: 4,
-    backgroundColor: "#FF5A7A",
-    borderRadius: 10,
-    paddingHorizontal: 6,
-    paddingVertical: 2,
-  },
-  tabBadgeText: { color: "white", fontSize: 10, fontWeight: "600" },
-  taskCard: {
-    flexDirection: "row",
-    backgroundColor: "white",
-    borderRadius: 14,
-    padding: 16,
-    alignItems: "flex-start",
-    marginBottom: 12,
-  },
-  taskLeft: { width: 50, alignItems: "center" },
-  taskIconWrap: { backgroundColor: "#F4F0FF", padding: 10, borderRadius: 12 },
-  taskBody: { flex: 1, paddingLeft: 10 },
-  taskHeader: {
-    flexDirection: "column",
-    alignItems: "flex-start",
-  },
-  taskTitle: { fontWeight: "700", color: "#212121", marginBottom: 8 },
-  badgeRow: { flexDirection: "row", alignItems: "center" },
-  statusBadge: {
-    flexDirection: "row",
-    alignItems: "center",
-    backgroundColor: "#EEF7FF",
-    paddingHorizontal: 8,
-    paddingVertical: 4,
-    borderRadius: 14,
-    marginRight: 8,
-  },
-  statusText: {
-    marginLeft: 6,
-    color: "#1976D2",
-    fontWeight: "700",
-    fontSize: 12,
-  },
-  priorityBadge: {
-    backgroundColor: "#FFEAEA",
-    paddingHorizontal: 8,
-    paddingVertical: 4,
-    borderRadius: 14,
-  },
-  priorityText: { color: "#D32F2F", fontWeight: "700", fontSize: 12 },
-  taskFooter: {
-    flexDirection: "row",
-    justifyContent: "space-between",
-    alignItems: "center",
-    marginTop: 10,
-  },
-  avatars: { flexDirection: "row", width: 120 },
-  avatar: {
-    width: 32,
-    height: 32,
-    borderRadius: 16,
-    borderWidth: 2,
-    borderColor: "white",
-    position: "relative",
-  },
-  meta: { flexDirection: "row", alignItems: "center" },
-  metaText: { color: "#9E9E9E", fontSize: 12 },
-  metaDot: { color: "#9E9E9E", marginHorizontal: 6 },
-  progressBarBackground: {
-    height: 6,
-    backgroundColor: "#F1F1F1",
-    borderRadius: 6,
-    marginTop: 12,
-    overflow: "hidden",
-  },
-  progressFill: { height: 6, backgroundColor: "#6B46FF" },
-  createButton: {
-    position: "absolute",
-    bottom: 18,
-    left: 18,
-    right: 18,
-    height: 56,
-    borderRadius: 28,
-    overflow: "hidden",
-  },
-  createGradient: {
-    flex: 1,
-    flexDirection: "row",
-    alignItems: "center",
-    justifyContent: "center",
-  },
-  createText: { color: "white", fontWeight: "700", marginLeft: 10 },
-  taskTouchable: { flex: 1 },
-  actionButton: {
-    paddingHorizontal: 12,
-    paddingVertical: 6,
-    borderRadius: 8,
-    marginLeft: 12,
-    alignSelf: "flex-end",
-  },
-  startButton: { backgroundColor: "#2196F3" },
-  completeButton: { backgroundColor: "#34C759" },
-  actionButtonText: { color: "white", fontWeight: "600", fontSize: 12 },
-  tabContainer: {
-    flexDirection: "row",
-    backgroundColor: "#f1f5f9",
-    margin: 20,
-    padding: 6,
-    borderRadius: 16,
-    justifyContent: "space-around",
-  },
-  activeTab: { backgroundColor: "#6366f1", paddingHorizontal: 10 },
-  activeTabText: { color: "white" },
-  badge: {
-    marginLeft: 6,
-    paddingHorizontal: 6,
-    paddingVertical: 2,
-    borderRadius: 10,
-  },
-  activeBadge: { backgroundColor: "#ef4444" },
-  inactiveBadge: { backgroundColor: "#cbd5e1" },
-  badgeText: { fontSize: 10, fontWeight: "bold", color: "white" },
-  activeBadgeText: { color: "white" },
-  listSection: { paddingHorizontal: 18, marginTop: 10 },
-  emptyState: {
-    alignItems: "center",
-    justifyContent: "center",
-    paddingVertical: 50,
-  },
-  emptyText: { color: "#cbd5e1", fontSize: 16, textAlign: "center" },
-});

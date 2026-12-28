@@ -1303,25 +1303,21 @@ const EmployeeDetailsScreen = () => {
               </Text>
 
               {isAdmin && (
-                <TouchableOpacity
-                  onPress={() =>
-                    (navigation as any).navigate(
-                      "EmployeeAttendanceScreen",
-                      { employeeId }
-                    )
-                  }
-                >
-                  <Text
-                    style={{
-                      color: "#3B82F6",
-                      fontWeight: "600",
-                      fontSize: 14,
-                    }}
-                  >
-                    View All
-                  </Text>
-                </TouchableOpacity>
-              )}
+  <TouchableOpacity
+    onPress={() => {
+      if (!employeeId) {
+        Alert.alert("Error", "Employee ID not found");
+        return;
+      }
+
+      (navigation as any).navigate("EmployeeAttendanceScreen", {
+        employeeId: employeeId,
+      });
+    }}
+  >
+    <Text>View All</Text>
+  </TouchableOpacity>
+)}
             </View>
 
             <FlatList

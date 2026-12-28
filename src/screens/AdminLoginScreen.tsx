@@ -7,8 +7,10 @@ import {
   StyleSheet,
   Dimensions,
   Platform,
+    ActivityIndicator,
   Alert,
 } from "react-native";
+import { CommonActions } from "@react-navigation/native";
 import { Eye, EyeOff, Mail, Lock } from "lucide-react-native";
 
 import AsyncStorage from "@react-native-async-storage/async-storage";
@@ -21,17 +23,22 @@ const AdminLoginScreen = () => {
   const [password, setPassword] = useState("");
   const [showPassword, setShowPassword] = useState(false);
   const [rememberMe, setRememberMe] = useState(false);
+  const [loading, setLoading] = useState(false);
 
   const navigation =
     useNavigation<NativeStackNavigationProp<RootStackParamList>>();
 
   
 const handleAdminLogin = async () => {
+  if (loading) return;
+
   try {
     if (!email.trim() || !password.trim()) {
       Alert.alert("Error", "Please enter email and password");
       return;
     }
+
+    setLoading(true);
 
     const response = await fetch(
       "https://employ-trac.onrender.com/admin/login",
@@ -47,20 +54,14 @@ const handleAdminLogin = async () => {
       }
     );
 
-    console.log("LOGIN STATUS:", response.status);
-
     const responseText = await response.text();
-    console.log("LOGIN RAW RESPONSE:", responseText);
 
     let data;
-
     try {
       data = responseText ? JSON.parse(responseText) : {};
     } catch {
       throw new Error("Invalid response received from server");
     }
-
-    console.log("LOGIN DATA:", data);
 
     if (!response.ok) {
       throw new Error(
@@ -74,7 +75,7 @@ const handleAdminLogin = async () => {
     const admin = data?.admin || data?.data?.admin;
 
     if (!token) {
-      throw new Error("Login successful but authentication token not received");
+      throw new Error("Authentication token not received");
     }
 
     await AsyncStorage.setItem("token", token);
@@ -83,17 +84,22 @@ const handleAdminLogin = async () => {
       await AsyncStorage.setItem("admin", JSON.stringify(admin));
     }
 
-    Alert.alert("Success", "Login successful!");
+   Alert.alert("Success", "Login successful!");
 
-    navigation.navigate("AdminDashboard");
+navigation.dispatch(
+  CommonActions.reset({
+    index: 0,
+    routes: [{ name: "AdminDashboard" }],
+  })
+);
 
   } catch (error: any) {
-    console.error("ADMIN LOGIN ERROR:", error);
-
     Alert.alert(
       "Login Error",
       error?.message || "Unable to connect to server"
     );
+  } finally {
+    setLoading(false);
   }
 };
 
@@ -169,12 +175,17 @@ const handleAdminLogin = async () => {
         </View>
 
         <TouchableOpacity
-          style={styles.loginButton}
-          activeOpacity={0.8}
-          onPress={handleAdminLogin}
-        >
-          <Text style={styles.loginButtonText}>Login</Text>
-        </TouchableOpacity>
+  style={[styles.loginButton, loading && { opacity: 0.7 }]}
+  activeOpacity={0.8}
+  onPress={handleAdminLogin}
+  disabled={loading}
+>
+  {loading ? (
+    <ActivityIndicator color="white" size="small" />
+  ) : (
+    <Text style={styles.loginButtonText}>Login</Text>
+  )}
+</TouchableOpacity>
 
         <View style={styles.dividerContainer}>
           <View style={styles.dividerLine} />
@@ -212,7 +223,7 @@ const styles = StyleSheet.create({
     paddingHorizontal: 20,
   },
   wavePattern: {
-    ...StyleSheet.absoluteFillObject,
+    ...StyleSheet.absoluteFill,
     backgroundColor: CORAL,
     opacity: 0.9,
   },

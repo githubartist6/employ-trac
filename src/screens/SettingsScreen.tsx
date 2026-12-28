@@ -12,6 +12,7 @@ import {
   Image,
   Linking,
 } from "react-native";
+import { CommonActions } from "@react-navigation/native";
 import { Bell, User, LogOut, Edit, Save, X } from "lucide-react-native";
 import { useNavigation } from "@react-navigation/native";
 import { RootStackParamList } from "../navigation/AppNavigator";
@@ -171,11 +172,42 @@ const SettingsScreen = () => {
   const togglePushNotifications = () =>
     setPushNotifications((previousState) => !previousState);
 
-  const handleLogout = () => {
-    console.log("Logging out...");
-    // In a real app, this would trigger the logout process
-    navigation.navigate("EmployeeLogin");
-  };
+ const handleLogout = () => {
+  Alert.alert(
+    "Logout",
+    "Are you sure you want to logout?",
+    [
+      {
+        text: "Cancel",
+        style: "cancel",
+      },
+      {
+        text: "Logout",
+        style: "destructive",
+        onPress: async () => {
+          try {
+            await AsyncStorage.multiRemove([
+              "token",
+              "user",
+              "employee",
+              "admin",
+            ]);
+
+            navigation.dispatch(
+              CommonActions.reset({
+                index: 0,
+                routes: [{ name: "EmployeeLogin" }],
+              })
+            );
+          } catch (error) {
+            console.error("Logout error:", error);
+            Alert.alert("Error", "Unable to logout. Please try again.");
+          }
+        },
+      },
+    ]
+  );
+};
 
   const onRefresh = () => {
     fetchProfile(true);

@@ -160,9 +160,16 @@ const LeaveHistory: React.FC<LeaveHistoryProps> = ({
 
     // Filter by date range
     filtered = filtered.filter((leave) => {
-      const leaveStartDate = new Date(leave.startDate);
-      return leaveStartDate >= fromDate && leaveStartDate <= toDate;
-    });
+  const leaveStartDate = new Date(leave.startDate);
+
+  const start = new Date(fromDate);
+  start.setHours(0, 0, 0, 0);
+
+  const end = new Date(toDate);
+  end.setHours(23, 59, 59, 999);
+
+  return leaveStartDate >= start && leaveStartDate <= end;
+});
 
     // Filter by status if activeTab is set
     if (!activeTab) return filtered;
@@ -180,7 +187,7 @@ const LeaveHistory: React.FC<LeaveHistoryProps> = ({
       default:
         return filtered;
     }
-    return filtered.filter((leave) => leave.status === statusFilter);
+    return filtered.filter( (leave) => leave.status?.toLowerCase() === statusFilter);
   };
 
   if (loading) {

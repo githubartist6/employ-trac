@@ -30,6 +30,7 @@ import EmployeeDailyReportScreen from "../screens/EmployeeDailyReportScreen";
 import TaskDetailsScreen from "../screens/TaskDetailsScreen";
 import EmployeeTaskScreen from "../screens/EmployeeTaskScreen";
 import EmployeeTaskDetailScreen from "../screens/EmployeeTaskDetailScreen";
+import PrivacyControlsScreen from "../screens/PrivacyControlsScreen";
 
 export type RootStackParamList = {
   Splash: undefined;
@@ -53,7 +54,7 @@ export type RootStackParamList = {
   LeaveDetail: { leaveId: string };
   HolidayCalendarScreen: undefined;
   NotificationScreen: undefined;
-  AdminLeave : undefined;
+  AdminLeave: undefined;
   AdminReimburse: undefined;
   AdminAttendance: undefined;
   AttendanceDetail: { attendanceId: string };
@@ -62,11 +63,12 @@ export type RootStackParamList = {
   AdminMessageScreen: undefined;
   EmployeeLeaveScreen: { employeeId: string };
   EmployeeReimburseScreen: undefined;
-  EmployeeAttendanceScreen: undefined;
+  EmployeeAttendanceScreen: { employeeId: string };
   EmployeeDailyReportScreen: undefined;
   TaskDetail: { taskId: string };
   EmployeeTaskScreen: { employeeId: string };
   EmployeeTaskDetailScreen: { taskId: string };
+  PrivacyControls: undefined;
 };
 
 const Stack = createNativeStackNavigator<RootStackParamList>();
@@ -99,6 +101,10 @@ const AppNavigator = () => {
         <Stack.Screen
           name="SecuritySettings"
           component={SecuritySettingsScreen}
+        />
+        <Stack.Screen
+          name="PrivacyControls"
+          component={PrivacyControlsScreen}
         />
         <Stack.Screen name="HelpSupport" component={HelpSupportScreen} />
         <Stack.Screen

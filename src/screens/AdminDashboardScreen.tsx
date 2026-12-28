@@ -7,6 +7,7 @@ import {
   TextInput,
   Image,
   RefreshControl,
+    ScrollView,
   StyleSheet,
 } from "react-native";
 import {
@@ -286,7 +287,10 @@ const AdminDashboard = () => {
     value: number | string,
     icon: React.ReactNode
   ) => (
-    <View className="bg-white rounded-xl p-4 shadow-sm flex-1 min-w-0">
+    <View
+  className="bg-white rounded-xl p-3 shadow-sm"
+  style={{ width: "100%", minHeight: 115, justifyContent: "center" }}
+>
       <View className="flex-col items-center mb-2">
         {icon}
         <Text className="mt-1 text-gray-500 text-sm text-center">{title}</Text>
@@ -414,9 +418,10 @@ const AdminDashboard = () => {
     </View>
   );
 
+
   // Data for FlatList sections
   const sections = useMemo(() => {
-    const data: SectionItem[] = [{ type: "stats" }, { type: "filters" }];
+    const data: SectionItem[] = [{ type: "filters" }];
 
     if (activeFilter === "all" || activeFilter === "leave") {
       data.push({ type: "leaves", data: filteredLeaveRequests.slice(0, 3) });
@@ -444,55 +449,15 @@ const AdminDashboard = () => {
 
   // Render section
   const renderSection = ({ item }: { item: any }) => {
-    if (item.type === "stats") {
-      return (
-        <View className="mb-6">
-          <Text className="text-lg font-bold text-gray-800 mb-4">
-            Employee Overview
-          </Text>
-          <View className="flex-row justify-between">
-            <View className="flex-1 mr-2">
-              {renderStatCard(
-                "Total Employees",
-                loadingStats
-                  ? "..."
-                  : statsError
-                    ? "!"
-                    : (employeeStats?.totalEmployees ?? 0),
-                <User size={20} color="#2196F3" />
-              )}
-            </View>
-            <View className="flex-1 mr-2">
-              {renderStatCard(
-                "Present Today",
-                loadingStats
-                  ? "..."
-                  : statsError
-                    ? "!"
-                    : (employeeStats?.presentToday ?? 0),
-                <CheckCircle size={20} color="#10B981" />
-              )}
-            </View>
-            <View className="flex-1">
-              {renderStatCard(
-                "On Leave Today",
-                loadingStats
-                  ? "..."
-                  : statsError
-                    ? "!"
-                    : (employeeStats?.onLeave ?? 0),
-                <FileText size={20} color="#F59E0B" />
-              )}
-            </View>
-          </View>
-        </View>
-      );
-    }
 
     if (item.type === "filters") {
       return (
         <View className="mb-4">
-          <View className="flex-row">
+          <ScrollView
+           horizontal
+           showsHorizontalScrollIndicator={false}
+           contentContainerStyle={{ paddingRight: 10 }}
+          >
             <TouchableOpacity
               className={`mr-2 px-4 py-2 rounded-full ${activeFilter === "all" ? "bg-blue-500" : "bg-gray-200"}`}
               onPress={() => setActiveFilter("all")}
@@ -536,7 +501,7 @@ const AdminDashboard = () => {
                 Attendances
               </Text>
             </TouchableOpacity>
-          </View>
+          </ScrollView>
         </View>
       );
     }
@@ -658,16 +623,50 @@ const AdminDashboard = () => {
         </View>
       </View>
 
-      <FlatList
-        className="flex-1 px-4 py-4"
-        data={sections as SectionItem[]}
-        renderItem={renderSection}
-        keyExtractor={(item, index) => `${item.type}-${index}`}
-        showsVerticalScrollIndicator={false}
-        refreshControl={
-          <RefreshControl refreshing={refreshing} onRefresh={onRefresh} />
-        }
-      />
+     <FlatList
+  className="flex-1 px-4"
+  contentContainerStyle={{ paddingTop: 16, paddingBottom: 20 }}
+  data={sections as SectionItem[]}
+  renderItem={renderSection}
+  keyExtractor={(item, index) => `${item.type}-${index}`}
+  showsVerticalScrollIndicator={false}
+  ListHeaderComponent={
+    <View className="mb-6">
+      <Text className="text-lg font-bold text-gray-800 mb-4">
+        Employee Overview
+      </Text>
+
+      <View className="flex-row justify-between">
+        <View className="flex-1 mr-2">
+          {renderStatCard(
+            "Total Employees",
+            loadingStats ? "..." : statsError ? "!" : employeeStats?.totalEmployees ?? 0,
+            <User size={20} color="#2196F3" />
+          )}
+        </View>
+
+        <View className="flex-1 mr-2">
+          {renderStatCard(
+            "Present Today",
+            loadingStats ? "..." : statsError ? "!" : employeeStats?.presentToday ?? 0,
+            <CheckCircle size={20} color="#10B981" />
+          )}
+        </View>
+
+        <View className="flex-1">
+          {renderStatCard(
+            "On Leave Today",
+            loadingStats ? "..." : statsError ? "!" : employeeStats?.onLeave ?? 0,
+            <FileText size={20} color="#F59E0B" />
+          )}
+        </View>
+      </View>
+    </View>
+  }
+  refreshControl={
+    <RefreshControl refreshing={refreshing} onRefresh={onRefresh} />
+  }
+/>
     </View>
   );
 };

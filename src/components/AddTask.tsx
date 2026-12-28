@@ -23,6 +23,7 @@ interface FormData {
 interface AddTaskProps {
   onClose: () => void;
   onSubmit: () => void;
+  selectedEmployeeIds?: string[];
 }
 
 const priorities = [
@@ -31,7 +32,11 @@ const priorities = [
   { key: "High", label: "High" },
 ];
 
-const AddTask: React.FC<AddTaskProps> = ({ onClose, onSubmit }) => {
+const AddTask: React.FC<AddTaskProps> =({
+  onClose,
+  onSubmit,
+  selectedEmployeeIds = [],
+}) => {
   const [formData, setFormData] = useState<FormData>({
     title: "",
     description: "",
