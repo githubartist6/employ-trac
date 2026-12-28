@@ -1,37 +1,72 @@
+
+const mongoose = require('mongoose');
 const Notification = require('../models/notification.model');
-const Employee = require('../models/employee.model'); // Ensure Employee model is registered
+const Employee = require('../models/employee.model');
 const notificationService = require('../services/notification.service');
 
-// Get notifications for a user
+// Check whether logged-in user owns the notification or is admin
+const canAccessNotification = (req, notification) => {
+  const isAdmin =
+    req.user.role === 'admin' ||
+    req.user.role === 'superadmin';
+
+  const ownerId = notification.userId?._id || notification.userId;
+
+  return isAdmin || ownerId?.toString() === req.user.id?.toString();
+};
+
+// Get notifications for a specific user
 const getNotifications = async (req, res) => {
   try {
     const { userId } = req.params;
-    const { page = 1, limit = 10 } = req.query;
 
-    const notifications = await Notification.find({})
-  .populate('userId', 'name email')
-  .sort({ createdAt: -1 })
-  .limit(limit * 1)
-  .skip((page - 1) * limit)
-  .exec();
+    if (!mongoose.Types.ObjectId.isValid(userId)) {
+      return res.status(400).json({
+        success: false,
+        message: 'Invalid user ID',
+      });
+    }
 
-    const count = await Notification.countDocuments({ userId });
+    const isAdmin =
+      req.user.role === 'admin' ||
+      req.user.role === 'superadmin';
 
-    res.status(200).json({
+    if (!isAdmin && userId.toString() !== req.user.id?.toString()) {
+      return res.status(403).json({
+        success: false,
+        message: 'You can only access your own notifications',
+      });
+    }
+
+    const page = Math.max(1, Number(req.query.page) || 1);
+    const limit = Math.min(100, Math.max(1, Number(req.query.limit) || 10));
+
+    const filter = { userId };
+
+    const notifications = await Notification.find(filter)
+      .sort({ createdAt: -1 })
+      .limit(limit)
+      .skip((page - 1) * limit);
+
+    const count = await Notification.countDocuments(filter);
+
+    return res.status(200).json({
+      success: true,
       notifications,
       totalPages: Math.ceil(count / limit),
-      currentPage: page
+      currentPage: page,
+      totalNotifications: count,
     });
   } catch (error) {
     console.error('Error fetching notifications:', error);
-    res.status(500).json({ message: 'Internal server error' });
+    return res.status(500).json({
+      success: false,
+      message: 'Internal server error',
+    });
   }
 };
 
-// Bulk Notification  
-
-const mongoose = require('mongoose');
-
+// Send bulk notification (Admin only)
 const sendBulkNotification = async (req, res) => {
   try {
     const { employeeIds, title, message } = req.body;
@@ -79,9 +114,7 @@ const sendBulkNotification = async (req, res) => {
       type: 'general',
       title: title.trim(),
       message: message.trim(),
-      metadata: {
-        source: 'admin',
-      },
+      metadata: { source: 'admin' },
       isRead: false,
     }));
 
@@ -94,7 +127,6 @@ const sendBulkNotification = async (req, res) => {
     });
   } catch (error) {
     console.error('Bulk notification error:', error);
-
     return res.status(500).json({
       success: false,
       message: 'Failed to send notifications',
@@ -102,26 +134,44 @@ const sendBulkNotification = async (req, res) => {
   }
 };
 
-
 // Mark notification as read
 const markAsRead = async (req, res) => {
   try {
     const { notificationId } = req.params;
 
-    const notification = await Notification.findByIdAndUpdate(
-      notificationId,
-      { isRead: true },
-      { new: true }
-    );
-
-    if (!notification) {
-      return res.status(404).json({ message: 'Notification not found' });
+    if (!mongoose.Types.ObjectId.isValid(notificationId)) {
+      return res.status(400).json({
+        success: false,
+        message: 'Invalid notification ID',
+      });
     }
 
-    res.status(200).json(notification);
+    const notification = await Notification.findById(notificationId);
+
+    if (!notification) {
+      return res.status(404).json({
+        success: false,
+        message: 'Notification not found',
+      });
+    }
+
+    if (!canAccessNotification(req, notification)) {
+      return res.status(403).json({
+        success: false,
+        message: 'Access denied',
+      });
+    }
+
+    notification.isRead = true;
+    await notification.save();
+
+    return res.status(200).json(notification);
   } catch (error) {
     console.error('Error marking notification as read:', error);
-    res.status(500).json({ message: 'Internal server error' });
+    return res.status(500).json({
+      success: false,
+      message: 'Internal server error',
+    });
   }
 };
 
@@ -130,16 +180,41 @@ const deleteNotification = async (req, res) => {
   try {
     const { notificationId } = req.params;
 
-    const notification = await Notification.findByIdAndDelete(notificationId);
-
-    if (!notification) {
-      return res.status(404).json({ message: 'Notification not found' });
+    if (!mongoose.Types.ObjectId.isValid(notificationId)) {
+      return res.status(400).json({
+        success: false,
+        message: 'Invalid notification ID',
+      });
     }
 
-    res.status(200).json({ message: 'Notification deleted successfully' });
+    const notification = await Notification.findById(notificationId);
+
+    if (!notification) {
+      return res.status(404).json({
+        success: false,
+        message: 'Notification not found',
+      });
+    }
+
+    if (!canAccessNotification(req, notification)) {
+      return res.status(403).json({
+        success: false,
+        message: 'Access denied',
+      });
+    }
+
+    await notification.deleteOne();
+
+    return res.status(200).json({
+      success: true,
+      message: 'Notification deleted successfully',
+    });
   } catch (error) {
     console.error('Error deleting notification:', error);
-    res.status(500).json({ message: 'Internal server error' });
+    return res.status(500).json({
+      success: false,
+      message: 'Internal server error',
+    });
   }
 };
 
@@ -148,61 +223,96 @@ const getNotification = async (req, res) => {
   try {
     const { notificationId } = req.params;
 
-    const notification = await Notification.findById(notificationId).populate('userId', 'name email');
-
-    if (!notification) {
-      return res.status(404).json({ message: 'Notification not found' });
+    if (!mongoose.Types.ObjectId.isValid(notificationId)) {
+      return res.status(400).json({
+        success: false,
+        message: 'Invalid notification ID',
+      });
     }
 
-    res.status(200).json(notification);
+    const notification = await Notification.findById(notificationId)
+      .populate('userId', 'name email');
+
+    if (!notification) {
+      return res.status(404).json({
+        success: false,
+        message: 'Notification not found',
+      });
+    }
+
+    if (!canAccessNotification(req, notification)) {
+      return res.status(403).json({
+        success: false,
+        message: 'Access denied',
+      });
+    }
+
+    return res.status(200).json(notification);
   } catch (error) {
     console.error('Error fetching notification:', error);
-    res.status(500).json({ message: 'Internal server error' });
+    return res.status(500).json({
+      success: false,
+      message: 'Internal server error',
+    });
   }
 };
 
-// Send test notification
+// Send test notification (Admin only)
 const sendTestNotification = async (req, res) => {
   try {
     const { userId, type, title, message } = req.body;
 
-    const notification = await notificationService.createNotification(userId, type, title, message);
+    if (!userId || !mongoose.Types.ObjectId.isValid(userId)) {
+      return res.status(400).json({
+        success: false,
+        message: 'Valid user ID is required',
+      });
+    }
 
-    res.status(201).json(notification);
+    const notification = await notificationService.createNotification(
+      userId,
+      type,
+      title,
+      message
+    );
+
+    return res.status(201).json(notification);
   } catch (error) {
     console.error('Error sending test notification:', error);
-    res.status(500).json({ message: 'Internal server error' });
+    return res.status(500).json({
+      success: false,
+      message: 'Internal server error',
+    });
   }
 };
 
 // Get all notifications for admin
 const getAdminNotifications = async (req, res) => {
   try {
-    console.log('getAdminNotifications called');
-    const { page = 1, limit = 10 } = req.query;
-    console.log('Query params:', { page, limit });
+    const page = Math.max(1, Number(req.query.page) || 1);
+    const limit = Math.min(100, Math.max(1, Number(req.query.limit) || 10));
 
-    console.log('Attempting to find notifications...');
     const notifications = await Notification.find({})
+      .populate('userId', 'name email')
       .sort({ createdAt: -1 })
-      .limit(limit * 1)
-      .skip((page - 1) * limit)
-      .exec();
-
-    console.log('Found notifications without populate:', notifications.length);
+      .limit(limit)
+      .skip((page - 1) * limit);
 
     const count = await Notification.countDocuments({});
-    console.log('Total count:', count);
 
-    res.status(200).json({
+    return res.status(200).json({
+      success: true,
       notifications,
       totalPages: Math.ceil(count / limit),
-      currentPage: page
+      currentPage: page,
+      totalNotifications: count,
     });
   } catch (error) {
     console.error('Error fetching admin notifications:', error);
-    console.error('Error stack:', error.stack);
-    res.status(500).json({ message: 'Internal server error', error: error.message });
+    return res.status(500).json({
+      success: false,
+      message: 'Internal server error',
+    });
   }
 };
 

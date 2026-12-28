@@ -1,24 +1,51 @@
+
 const express = require('express');
 const router = express.Router();
+
 const notificationController = require('../controllers/notification.controller');
-const { authenticateToken, adminOnly } = require('../middleware/auth.middleware');
 
-// Get all notifications for admin
-router.get('/admin', authenticateToken, adminOnly, notificationController.getAdminNotifications);
+const {
+  authenticateToken,
+  adminOnly,
+} = require('../middleware/auth.middleware');
 
-// Get notifications for a user
-router.get('/user/:userId', notificationController.getNotifications);
+// Admin: Get all notifications
+router.get(
+  '/admin',
+  authenticateToken,
+  adminOnly,
+  notificationController.getAdminNotifications
+);
 
-// Get single notification
-router.get('/:notificationId', notificationController.getNotification);
+// Employee: Get own notifications (ownership checked in controller)
+router.get(
+  '/user/:userId',
+  authenticateToken,
+  notificationController.getNotifications
+);
 
-// Mark notification as read
-router.put('/:notificationId/read', notificationController.markAsRead);
+// Get single notification (ownership checked in controller)
+router.get(
+  '/:notificationId',
+  authenticateToken,
+  notificationController.getNotification
+);
 
-// Delete notification
-router.delete('/:notificationId', notificationController.deleteNotification);
+// Mark as read (ownership checked in controller)
+router.put(
+  '/:notificationId/read',
+  authenticateToken,
+  notificationController.markAsRead
+);
 
-// Admin Bulk Notificatoion 
+// Delete notification (ownership checked in controller)
+router.delete(
+  '/:notificationId',
+  authenticateToken,
+  notificationController.deleteNotification
+);
+
+// Admin: Send bulk notification
 router.post(
   '/admin/send',
   authenticateToken,
@@ -26,7 +53,12 @@ router.post(
   notificationController.sendBulkNotification
 );
 
-// Send test notification
-router.post('/test', notificationController.sendTestNotification);
+// Admin: Send test notification
+router.post(
+  '/test',
+  authenticateToken,
+  adminOnly,
+  notificationController.sendTestNotification
+);
 
 module.exports = router;
