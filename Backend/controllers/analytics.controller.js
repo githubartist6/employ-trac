@@ -170,7 +170,7 @@ module.exports.exportReport = async (req, res) => {
       buffer = Buffer.from(makeCSV(rows), "utf8");
       contentType = "text/csv; charset=utf-8";
       extension = "csv";
-    } 
+    
 } else if (format === "excel") {
   const workbook = new ExcelJS.Workbook();
 
