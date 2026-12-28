@@ -1,4 +1,3 @@
-
 const PDFDocument = require("pdfkit");
 const ExcelJS = require("exceljs");
 const analyticsService = require("../services/analytics.service");
@@ -575,15 +574,11 @@ const makePDF = (title, rows) =>
           Math.max(...cellHeights) + cellPadding * 2
         );
 
-        // Avoid splitting normal rows between pages.
-        // Do not create a new page if current page is empty
-        // apart from the repeated table header.
+        // Pehle check karo current page me jagah hai ya nahi;
+        // nahi hai tabhi next page add karo
         const availableHeight = BOTTOM_LIMIT - doc.y;
 
-        if (
-          rowHeight > availableHeight &&
-          doc.y > 120
-        ) {
+        if (rowHeight > availableHeight && doc.y > 120) {
           addContinuationPage();
         }
 
@@ -634,7 +629,7 @@ const makePDF = (title, rows) =>
           doc
             .font(
               header === "Amount" ||
-              header.toLowerCase().includes("percentage")
+                header.toLowerCase().includes("percentage")
                 ? "Helvetica-Bold"
                 : "Helvetica"
             )
@@ -648,6 +643,7 @@ const makePDF = (title, rows) =>
                 width: Math.max(1, width - cellPadding * 2),
                 height: Math.max(1, rowHeight - cellPadding * 2),
                 lineGap: 1.5,
+                ellipsis: true,
               }
             );
 
@@ -712,7 +708,7 @@ const makePDF = (title, rows) =>
       };
 
       // ------------------------------------
-      // FOOTERS
+      // FOOTERS (FIXED: NO EXTRA BLANK PAGES)
       // ------------------------------------
 
       const drawFooters = () => {
@@ -725,6 +721,9 @@ const makePDF = (title, rows) =>
         ) {
           doc.switchToPage(pageIndex);
 
+          const oldBottomMargin = doc.page.margins.bottom;
+          doc.page.margins.bottom = 0;
+
           doc
             .moveTo(MARGIN, FOOTER_Y - 7)
             .lineTo(PAGE_WIDTH - MARGIN, FOOTER_Y - 7)
@@ -736,7 +735,9 @@ const makePDF = (title, rows) =>
             .font("Helvetica-Bold")
             .fontSize(7)
             .fillColor(COLORS.navy)
-            .text("HRMaster Pro", MARGIN, FOOTER_Y);
+            .text("HRMaster Pro", MARGIN, FOOTER_Y, {
+              lineBreak: false,
+            });
 
           doc
             .font("Helvetica")
@@ -745,7 +746,10 @@ const makePDF = (title, rows) =>
             .text(
               " | Human Resource Management System",
               MARGIN + 57,
-              FOOTER_Y
+              FOOTER_Y,
+              {
+                lineBreak: false,
+              }
             );
 
           doc
@@ -759,8 +763,11 @@ const makePDF = (title, rows) =>
               {
                 width: 90,
                 align: "right",
+                lineBreak: false,
               }
             );
+
+          doc.page.margins.bottom = oldBottomMargin;
         }
       };
 
