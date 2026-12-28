@@ -18,6 +18,14 @@ router.put('/:notificationId/read', notificationController.markAsRead);
 // Delete notification
 router.delete('/:notificationId', notificationController.deleteNotification);
 
+// Admin Bulk Notificatoion 
+router.post(
+  '/admin/send',
+  authenticateToken,
+  adminOnly,
+  notificationController.sendBulkNotification
+);
+
 // Send test notification
 router.post('/test', notificationController.sendTestNotification);
 

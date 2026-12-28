@@ -170,22 +170,257 @@ module.exports.exportReport = async (req, res) => {
       buffer = Buffer.from(makeCSV(rows), "utf8");
       contentType = "text/csv; charset=utf-8";
       extension = "csv";
-    } else if (format === "excel") {
-      const workbook = new ExcelJS.Workbook();
-      const worksheet = workbook.addWorksheet("Analytics");
+    } 
+} else if (format === "excel") {
+  const workbook = new ExcelJS.Workbook();
 
-      if (rows.length) {
-        worksheet.columns = Object.keys(rows[0]).map((key) => ({
-          header: key,
-          key,
-          width: 24,
-        }));
+  workbook.creator = "EmployTrac";
+  workbook.subject = "Analytics Report";
+  workbook.title = `${reportType.toUpperCase()} Report`;
+  workbook.company = "EmployTrac";
+  workbook.created = new Date();
 
-        rows.forEach((row) => worksheet.addRow(row));
-        worksheet.getRow(1).font = { bold: true };
-      }
+  const worksheet = workbook.addWorksheet("Analytics", {
+    views: [
+      {
+        state: "frozen",
+        ySplit: 5,
+        showGridLines: false,
+      },
+    ],
+    properties: {
+      defaultRowHeight: 22,
+    },
+    pageSetup: {
+      paperSize: 9,
+      orientation: "landscape",
+      fitToPage: true,
+      fitToWidth: 1,
+      fitToHeight: 0,
+      margins: {
+        left: 0.25,
+        right: 0.25,
+        top: 0.5,
+        bottom: 0.5,
+        header: 0.2,
+        footer: 0.2,
+      },
+    },
+  });
 
-      buffer = Buffer.from(await workbook.xlsx.writeBuffer());
+  const reportTitle = `${reportType.toUpperCase()} REPORT`;
+  const totalColumns = rows.length
+    ? Object.keys(rows[0]).length
+    : 3;
+
+  // Column definitions
+  const headers = rows.length
+    ? Object.keys(rows[0])
+    : ["Information"];
+
+  worksheet.columns = headers.map((header) => ({
+    key: header,
+    width: Math.max(
+      18,
+      Math.min(
+        32,
+        Math.max(
+          header.length + 5,
+          ...rows.map((row) => String(row[header] ?? "").length + 4)
+        )
+      )
+    ),
+  }));
+
+  // Title
+  worksheet.mergeCells(1, 1, 1, totalColumns);
+
+  const titleCell = worksheet.getCell(1, 1);
+  titleCell.value = `EMPLOYTRAC  |  ${reportTitle}`;
+  titleCell.font = {
+    name: "Arial",
+    size: 18,
+    bold: true,
+    color: { argb: "FFFFFFFF" },
+  };
+  titleCell.fill = {
+    type: "pattern",
+    pattern: "solid",
+    fgColor: { argb: "FF1E3A8A" },
+  };
+  titleCell.alignment = {
+    horizontal: "center",
+    vertical: "middle",
+  };
+  worksheet.getRow(1).height = 42;
+
+  // Subtitle
+  worksheet.mergeCells(2, 1, 2, totalColumns);
+
+  const subtitle = worksheet.getCell(2, 1);
+  subtitle.value = "Human Resource Management | Analytics Report";
+  subtitle.font = {
+    name: "Arial",
+    size: 11,
+    italic: true,
+    color: { argb: "FF64748B" },
+  };
+  subtitle.alignment = { horizontal: "center" };
+  worksheet.getRow(2).height = 25;
+
+  // Report period
+  worksheet.mergeCells(3, 1, 3, totalColumns);
+
+  const periodCell = worksheet.getCell(3, 1);
+  periodCell.value = `Report Period: ${range.startKey} to ${range.endKey}  |  Generated: ${new Date().toLocaleString("en-IN", {
+    timeZone: "Asia/Kolkata",
+  })}`;
+  periodCell.font = {
+    name: "Arial",
+    size: 10,
+    color: { argb: "FF475569" },
+  };
+  periodCell.alignment = { horizontal: "center" };
+  worksheet.getRow(3).height = 24;
+
+  // Spacing
+  worksheet.getRow(4).height = 10;
+
+  if (rows.length) {
+    // Table header
+    const headerRow = worksheet.addRow(headers);
+    headerRow.height = 32;
+
+    headerRow.eachCell((cell) => {
+      cell.font = {
+        name: "Arial",
+        size: 10,
+        bold: true,
+        color: { argb: "FFFFFFFF" },
+      };
+
+      cell.fill = {
+        type: "pattern",
+        pattern: "solid",
+        fgColor: { argb: "FF2563EB" },
+      };
+
+      cell.alignment = {
+        horizontal: "center",
+        vertical: "middle",
+        wrapText: true,
+      };
+
+      cell.border = {
+        top: { style: "thin", color: { argb: "FF1D4ED8" } },
+        bottom: { style: "medium", color: { argb: "FF1D4ED8" } },
+        left: { style: "thin", color: { argb: "FFE2E8F0" } },
+        right: { style: "thin", color: { argb: "FFE2E8F0" } },
+      };
+    });
+
+    // Data rows
+    rows.forEach((row, index) => {
+      const dataRow = worksheet.addRow(row);
+      dataRow.height = 26;
+
+      dataRow.eachCell((cell, colNumber) => {
+        cell.font = {
+          name: "Arial",
+          size: 10,
+          color: { argb: "FF334155" },
+        };
+
+        cell.fill = {
+          type: "pattern",
+          pattern: "solid",
+          fgColor: {
+            argb: index % 2 === 0 ? "FFF1F5F9" : "FFFFFFFF",
+          },
+        };
+
+        cell.alignment = {
+          vertical: "middle",
+          horizontal: typeof cell.value === "number" ? "right" : "center",
+          wrapText: true,
+        };
+
+        cell.border = {
+          bottom: {
+            style: "thin",
+            color: { argb: "FFE2E8F0" },
+          },
+          left: {
+            style: "thin",
+            color: { argb: "FFE2E8F0" },
+          },
+          right: {
+            style: "thin",
+            color: { argb: "FFE2E8F0" },
+          },
+        };
+
+        const header = headers[colNumber - 1];
+
+        // Currency formatting
+        if (header === "Amount") {
+          cell.numFmt = '"₹"#,##0.00';
+          cell.font = {
+            name: "Arial",
+            size: 10,
+            bold: true,
+            color: { argb: "FF15803D" },
+          };
+        }
+
+        // Percentage formatting
+        if (
+          header.includes("Percentage") ||
+          header === "Attendance Percentage" ||
+          header === "Percentage"
+        ) {
+          cell.font = {
+            name: "Arial",
+            size: 10,
+            bold: true,
+            color: { argb: "FF1D4ED8" },
+          };
+        }
+      });
+    });
+
+    // Enable filters
+    worksheet.autoFilter = {
+      from: {
+        row: 5,
+        column: 1,
+      },
+      to: {
+        row: 5,
+        column: totalColumns,
+      },
+    };
+  } else {
+    worksheet.mergeCells(5, 1, 5, totalColumns);
+
+    const emptyCell = worksheet.getCell(5, 1);
+    emptyCell.value = "No data available for this report period.";
+    emptyCell.font = {
+      name: "Arial",
+      size: 12,
+      italic: true,
+      color: { argb: "FF64748B" },
+    };
+    emptyCell.alignment = { horizontal: "center" };
+    worksheet.getRow(5).height = 35;
+  }
+
+  // Print settings
+  worksheet.pageSetup.printArea = `A1:${String.fromCharCode(64 + totalColumns)}${worksheet.rowCount}`;
+  worksheet.pageSetup.horizontalCentered = true;
+
+  buffer = Buffer.from(await workbook.xlsx.writeBuffer());
+
       contentType =
         "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet";
       extension = "xlsx";
