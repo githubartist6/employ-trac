@@ -1,16 +1,38 @@
-import React, { useEffect, useState } from "react";
+
+import React, { useCallback, useState } from "react";
 import {
   View,
   Text,
   ScrollView,
-  StyleSheet,
   TouchableOpacity,
   ActivityIndicator,
   Alert,
   RefreshControl,
+  StatusBar,
 } from "react-native";
-import { ArrowLeft, Calendar, FileText, User } from "lucide-react-native";
-import { useNavigation, useRoute } from "@react-navigation/native";
+
+import {
+  ArrowLeft,
+  CalendarDays,
+  FileText,
+  User,
+  Mail,
+  Clock,
+  CheckCircle2,
+  XCircle,
+  CalendarCheck,
+  RefreshCw,
+  ShieldCheck,
+  ChevronRight,
+  CalendarClock,
+} from "lucide-react-native";
+
+import {
+  useNavigation,
+  useRoute,
+  useFocusEffect,
+} from "@react-navigation/native";
+
 import { SafeAreaView } from "react-native-safe-area-context";
 import AsyncStorage from "@react-native-async-storage/async-storage";
 
@@ -23,423 +45,674 @@ interface LeaveDetail {
   status: string;
   createdAt: string;
   updatedAt: string;
-  employee: {
+  days?: number;
+  employee?: {
     _id: string;
     name: string;
     email: string;
   };
 }
 
+const API_URL = "https://employ-trac.onrender.com";
+
 const LeaveDetailScreen = () => {
   const navigation = useNavigation();
   const route = useRoute();
+
   const { leaveId } = route.params as { leaveId: string };
+
   const [leave, setLeave] = useState<LeaveDetail | null>(null);
   const [loading, setLoading] = useState(true);
   const [refreshing, setRefreshing] = useState(false);
 
-  useEffect(() => {
-    fetchLeaveDetail();
-  }, []);
+  const fetchLeaveDetail = useCallback(
+    async (isRefresh = false) => {
+      try {
+        if (isRefresh) {
+          setRefreshing(true);
+        } else {
+          setLoading(true);
+        }
 
-  const fetchLeaveDetail = async () => {
-    try {
-      const token = await AsyncStorage.getItem("token");
-      if (!token) {
-        Alert.alert(
-          "Error",
-          "No authentication token found. Please login again."
-        );
-        (navigation as any).navigate("EmployeeLogin");
-        return;
-      }
+        const token = await AsyncStorage.getItem("token");
 
-      const response = await fetch(
-        `https://employ-trac.onrender.com/leave/${leaveId}`,
-        {
+        if (!token) {
+          Alert.alert("Session Expired", "Please login again.", [
+            {
+              text: "OK",
+              onPress: () => {
+                (navigation as any).navigate("EmployeeLogin");
+              },
+            },
+          ]);
+          return;
+        }
+
+        const response = await fetch(`${API_URL}/leave/${leaveId}`, {
           method: "GET",
           headers: {
             Authorization: `Bearer ${token}`,
             "Content-Type": "application/json",
           },
+        });
+
+        const data = await response.json();
+
+        if (!response.ok) {
+          throw new Error(data.message || "Failed to fetch leave details");
         }
-      );
 
-      if (!response.ok) {
-        throw new Error("Failed to fetch leave details");
-      }
+        if (data.success && data.data) {
+          setLeave(data.data);
+        } else {
+          throw new Error(data.message || "Leave details not found");
+        }
+      } catch (error) {
+        console.error("Leave detail error:", error);
 
-      const data = await response.json();
-      if (data.success) {
-        setLeave(data.data);
-      } else {
-        throw new Error(data.message || "Failed to load leave details");
+        Alert.alert(
+          "Error",
+          (error as Error).message || "Failed to load leave details"
+        );
+      } finally {
+        setLoading(false);
+        setRefreshing(false);
       }
-    } catch (error) {
-      console.error("Error fetching leave details:", error);
-      Alert.alert(
-        "Error",
-        (error as Error).message || "Failed to load leave details"
-      );
-    } finally {
-      setLoading(false);
-      setRefreshing(false);
-    }
-  };
+    },
+    [leaveId, navigation]
+  );
+
+  useFocusEffect(
+    useCallback(() => {
+      fetchLeaveDetail(false);
+    }, [fetchLeaveDetail])
+  );
 
   const onRefresh = () => {
-    setRefreshing(true);
-    fetchLeaveDetail();
+    fetchLeaveDetail(true);
   };
 
-  const getStatusIcon = (status: string) => {
-    switch (status) {
-      case "approved":
-        return "✔️";
-      case "pending":
-        return "⌛";
-      case "rejected":
-        return "❌";
-      default:
-        return "❓";
-    }
+  const normalizeStatus = (status?: string) => {
+    const value = (status || "pending").toLowerCase().trim();
+
+    if (value === "approved") return "approved";
+    if (value === "rejected") return "rejected";
+
+    return "pending";
   };
 
   const getStatusColor = (status: string) => {
-    switch (status) {
+    switch (normalizeStatus(status)) {
       case "approved":
-        return "#2E7D32"; // dark green
-      case "pending":
-        return "#F9A825"; // amber/dark yellow
+        return "#16A34A";
       case "rejected":
-        return "#C62828"; // dark red
+        return "#DC2626";
       default:
-        return "#616161"; // grey
+        return "#D97706";
     }
   };
 
-  const formatDate = (dateString: string) => {
+  const getStatusBackground = (status: string) => {
+    switch (normalizeStatus(status)) {
+      case "approved":
+        return "#DCFCE7";
+      case "rejected":
+        return "#FEE2E2";
+      default:
+        return "#FEF3C7";
+    }
+  };
+
+  const getStatusIcon = (status: string) => {
+    switch (normalizeStatus(status)) {
+      case "approved":
+        return <CheckCircle2 size={16} color="#16A34A" />;
+      case "rejected":
+        return <XCircle size={16} color="#DC2626" />;
+      default:
+        return <Clock size={16} color="#D97706" />;
+    }
+  };
+
+  const getLeaveType = (type: string) => {
+    if (!type) return "Leave";
+
+    return type
+      .replace(/-/g, " - ")
+      .replace(/([A-Z])/g, " $1")
+      .replace(/\s+/g, " ")
+      .trim();
+  };
+
+  const formatDate = (dateString?: string) => {
+    if (!dateString) return "N/A";
+
     const date = new Date(dateString);
-    return date.toLocaleDateString("en-US", {
-      year: "numeric",
-      month: "long",
+
+    if (isNaN(date.getTime())) return "N/A";
+
+    return date.toLocaleDateString("en-IN", {
       day: "numeric",
+      month: "long",
+      year: "numeric",
     });
   };
 
-  const calculateLeaveDays = (startDate: string, endDate: string) => {
+  const calculateLeaveDays = (
+    startDate: string,
+    endDate: string
+  ) => {
     const start = new Date(startDate);
     const end = new Date(endDate);
-    const diffTime = Math.abs(end.getTime() - start.getTime());
-    const diffDays = Math.ceil(diffTime / (1000 * 60 * 60 * 24)) + 1;
-    return diffDays;
+
+    if (
+      isNaN(start.getTime()) ||
+      isNaN(end.getTime())
+    ) {
+      return 0;
+    }
+
+    const startDay = Date.UTC(
+      start.getFullYear(),
+      start.getMonth(),
+      start.getDate()
+    );
+
+    const endDay = Date.UTC(
+      end.getFullYear(),
+      end.getMonth(),
+      end.getDate()
+    );
+
+    return Math.max(
+      0,
+      Math.round((endDay - startDay) / 86400000) + 1
+    );
   };
 
-  if (loading) {
-    return (
-      <SafeAreaView style={styles.container}>
-        <View style={styles.headerBar}>
-          <TouchableOpacity
-            onPress={() => navigation.goBack()}
-            style={styles.backButton}
-          >
-            <ArrowLeft size={24} color="#1976D2" />
-          </TouchableOpacity>
-          <Text style={styles.headerTitle}>Leave Details</Text>
-        </View>
-        <View style={styles.loadingContainer}>
-          <ActivityIndicator size="large" color="#1976D2" />
-          <Text style={styles.loadingText}>Loading details...</Text>
-        </View>
-      </SafeAreaView>
-    );
-  }
+  const getDuration = () => {
+    if (!leave) return 0;
 
-  if (!leave) {
-    return (
-      <SafeAreaView style={styles.container}>
-        <View style={styles.headerBar}>
-          <TouchableOpacity
-            onPress={() => navigation.goBack()}
-            style={styles.backButton}
-          >
-            <ArrowLeft size={24} color="#1976D2" />
-          </TouchableOpacity>
-          <Text style={styles.headerTitle}>Leave Details</Text>
-        </View>
-        <View style={styles.errorContainer}>
-          <Text style={styles.errorText}>Leave not found</Text>
-        </View>
-      </SafeAreaView>
-    );
-  }
+    return typeof leave.days === "number"
+      ? leave.days
+      : calculateLeaveDays(leave.startDate, leave.endDate);
+  };
 
-  return (
-    <SafeAreaView style={styles.container}>
-      <View style={styles.headerBar}>
-        <TouchableOpacity
-          onPress={() => navigation.goBack()}
-          style={styles.backButton}
-        >
-          <ArrowLeft size={24} color="#1976D2" />
-        </TouchableOpacity>
-        <Text style={styles.headerTitle}>Leave Details</Text>
+  const getInitial = (name: string) => {
+    return name?.trim()?.charAt(0)?.toUpperCase() || "E";
+  };
+
+  const getAppliedDate = () => {
+    return leave ? formatDate(leave.createdAt) : "N/A";
+  };
+
+  const getUpdatedDate = () => {
+    return leave ? formatDate(leave.updatedAt) : "N/A";
+  };
+
+  const Header = () => (
+    <View className="flex-row items-center bg-white px-5 py-4 border-b border-[#F0EEFA]">
+      <TouchableOpacity
+        onPress={() => navigation.goBack()}
+        activeOpacity={0.7}
+        className="w-11 h-11 rounded-2xl bg-[#F1EEFF] items-center justify-center"
+      >
+        <ArrowLeft size={22} color="#6B46FF" />
+      </TouchableOpacity>
+
+      <View className="flex-1 ml-4">
+        <Text className="text-[19px] font-bold text-[#19162D]">
+          Leave Details
+        </Text>
+        <Text className="text-xs text-[#9693A8] mt-0.5">
+          Application information
+        </Text>
       </View>
 
+      <TouchableOpacity
+        onPress={onRefresh}
+        activeOpacity={0.7}
+        className="w-11 h-11 rounded-2xl bg-[#F7F5FF] items-center justify-center"
+      >
+        <RefreshCw size={19} color="#6B46FF" />
+      </TouchableOpacity>
+    </View>
+  );
+
+  const SectionHeading = ({
+    icon,
+    title,
+    subtitle,
+  }: {
+    icon: React.ReactNode;
+    title: string;
+    subtitle: string;
+  }) => (
+    <View className="flex-row items-center mb-5">
+      <View className="w-11 h-11 rounded-2xl bg-[#F0ECFF] items-center justify-center">
+        {icon}
+      </View>
+
+      <View className="ml-3 flex-1">
+        <Text className="text-[16px] font-bold text-[#211D38]">
+          {title}
+        </Text>
+        <Text className="text-xs text-[#9996AA] mt-1">
+          {subtitle}
+        </Text>
+      </View>
+
+      <ChevronRight size={17} color="#C4C0D5" />
+    </View>
+  );
+
+  const InfoRow = ({
+    label,
+    value,
+    last = false,
+    valueColor,
+  }: {
+    label: string;
+    value: string;
+    last?: boolean;
+    valueColor?: string;
+  }) => (
+    <View
+      className={`flex-row items-center justify-between py-4 ${
+        !last ? "border-b border-[#F1EFF7]" : ""
+      }`}
+    >
+      <Text className="text-[13px] text-[#89869B]">
+        {label}
+      </Text>
+
+      <Text
+        className="text-[13px] font-semibold text-right flex-1 ml-4"
+        style={{ color: valueColor || "#28243C" }}
+      >
+        {value}
+      </Text>
+    </View>
+  );
+
+  // Loading
+  if (loading) {
+    return (
+      <SafeAreaView className="flex-1 bg-[#F6F5FC]">
+        <StatusBar backgroundColor="#FFFFFF" barStyle="dark-content" />
+        <Header />
+
+        <View className="flex-1 items-center justify-center">
+          <View className="w-16 h-16 rounded-3xl bg-[#EDE9FE] items-center justify-center">
+            <ActivityIndicator size="large" color="#6B46FF" />
+          </View>
+
+          <Text className="text-[#302B49] font-semibold mt-5">
+            Loading leave details
+          </Text>
+
+          <Text className="text-[#9693A8] text-xs mt-2">
+            Please wait a moment...
+          </Text>
+        </View>
+      </SafeAreaView>
+    );
+  }
+
+  // No data
+  if (!leave) {
+    return (
+      <SafeAreaView className="flex-1 bg-[#F6F5FC]">
+        <StatusBar backgroundColor="#FFFFFF" barStyle="dark-content" />
+        <Header />
+
+        <View className="flex-1 justify-center items-center px-8">
+          <View className="w-24 h-24 rounded-[30px] bg-[#EDE9FE] items-center justify-center">
+            <FileText size={42} color="#7B61FF" />
+          </View>
+
+          <Text className="text-xl font-bold text-[#211D38] mt-6">
+            Leave Not Found
+          </Text>
+
+          <Text className="text-[#89869B] text-sm text-center mt-2 leading-6">
+            Unable to load this leave application. Please try again.
+          </Text>
+
+          <TouchableOpacity
+            onPress={() => fetchLeaveDetail(false)}
+            activeOpacity={0.85}
+            className="flex-row items-center bg-[#6B46FF] px-7 py-4 rounded-2xl mt-7"
+          >
+            <RefreshCw size={17} color="#FFFFFF" />
+            <Text className="text-white font-bold ml-2">
+              Try Again
+            </Text>
+          </TouchableOpacity>
+        </View>
+      </SafeAreaView>
+    );
+  }
+
+  const status = normalizeStatus(leave.status);
+  const statusColor = getStatusColor(status);
+  const employeeName = leave.employee?.name || "Employee";
+  const employeeEmail = leave.employee?.email || "N/A";
+
+  return (
+    <SafeAreaView className="flex-1 bg-[#F6F5FC]">
+      <StatusBar backgroundColor="#FFFFFF" barStyle="dark-content" />
+
+      <Header />
+
       <ScrollView
-        style={styles.scrollContainer}
+        className="flex-1"
         showsVerticalScrollIndicator={false}
+        contentContainerStyle={{ paddingBottom: 35 }}
         refreshControl={
-          <RefreshControl refreshing={refreshing} onRefresh={onRefresh} />
+          <RefreshControl
+            refreshing={refreshing}
+            onRefresh={onRefresh}
+            colors={["#6B46FF"]}
+            tintColor="#6B46FF"
+          />
         }
       >
-        <View style={styles.header}>
-          <View style={styles.iconCircle}>
-            <Calendar size={40} color="#fff" />
+        {/* Hero Card */}
+        <View className="mx-4 mt-5 rounded-[28px] overflow-hidden bg-[#6B46FF]">
+          <View className="p-5">
+            <View className="flex-row items-center justify-between">
+              <View className="w-14 h-14 rounded-2xl bg-white/15 items-center justify-center border border-white/10">
+                <CalendarDays size={29} color="#FFFFFF" />
+              </View>
+
+              <View
+                className="flex-row items-center px-3.5 py-2 rounded-full"
+                style={{
+                  backgroundColor: getStatusBackground(status),
+                }}
+              >
+                {getStatusIcon(status)}
+                <Text
+                  className="font-bold text-xs ml-2 capitalize"
+                  style={{ color: statusColor }}
+                >
+                  {status}
+                </Text>
+              </View>
+            </View>
+
+            <Text className="text-white/65 text-[11px] font-bold tracking-[2px] mt-7">
+              LEAVE APPLICATION
+            </Text>
+
+            <Text className="text-white text-[25px] font-extrabold mt-2">
+              {getLeaveType(leave.leaveType)}
+            </Text>
+
+            <View className="flex-row items-center mt-5">
+              <CalendarCheck size={17} color="#FFFFFF" />
+
+              <Text className="text-white text-xs font-semibold ml-2 flex-shrink">
+                {formatDate(leave.startDate)}
+              </Text>
+
+              <Text className="text-white/60 mx-2 text-xs">
+                to
+              </Text>
+
+              <Text className="text-white text-xs font-semibold flex-shrink">
+                {formatDate(leave.endDate)}
+              </Text>
+            </View>
           </View>
-          <Text style={styles.title}>
-            {leave.leaveType.replace(/([A-Z])/g, " $1").trim()}
-          </Text>
-          <View
-            style={[
-              styles.statusBadge,
-              { backgroundColor: getStatusColor(leave.status) + "33" },
-            ]}
-          >
-            <Text
-              style={[
-                styles.statusText,
-                { color: getStatusColor(leave.status) },
-              ]}
-            >
-              {getStatusIcon(leave.status)}{" "}
-              {leave.status.charAt(0).toUpperCase() + leave.status.slice(1)}
+
+          <View className="bg-[#5735DF] px-5 py-4 flex-row items-center justify-between">
+            <View>
+              <Text className="text-white/65 text-xs font-medium">
+                Total Leave Duration
+              </Text>
+
+              <View className="flex-row items-baseline mt-1">
+                <Text className="text-white text-[27px] font-extrabold">
+                  {getDuration()}
+                </Text>
+                <Text className="text-white/80 text-sm font-semibold ml-2">
+                  Days
+                </Text>
+              </View>
+            </View>
+
+            <View className="w-12 h-12 rounded-2xl bg-white/15 items-center justify-center">
+              <Clock size={24} color="#FFFFFF" />
+            </View>
+          </View>
+        </View>
+
+        {/* Quick Summary */}
+        <View className="flex-row mx-4 mt-4">
+          <View className="flex-1 bg-white rounded-2xl p-4 mr-2 border border-[#EFECF8]">
+            <View className="w-9 h-9 rounded-xl bg-[#F0ECFF] items-center justify-center">
+              <CalendarDays size={18} color="#6B46FF" />
+            </View>
+
+            <Text className="text-[11px] text-[#9996AA] mt-3">
+              Applied On
+            </Text>
+
+            <Text className="text-[13px] text-[#28243C] font-bold mt-1">
+              {formatDate(leave.createdAt)}
+            </Text>
+          </View>
+
+          <View className="flex-1 bg-white rounded-2xl p-4 ml-2 border border-[#EFECF8]">
+            <View className="w-9 h-9 rounded-xl bg-[#EEF2FF] items-center justify-center">
+              <CalendarClock size={18} color="#5365D9" />
+            </View>
+
+            <Text className="text-[11px] text-[#9996AA] mt-3">
+              Duration
+            </Text>
+
+            <Text className="text-[13px] text-[#28243C] font-bold mt-1">
+              {getDuration()} Day(s)
             </Text>
           </View>
         </View>
 
-        <View style={styles.detailsContainer}>
-          <View style={styles.section}>
-            <Text style={styles.sectionTitle}>Leave Information</Text>
-            <View style={styles.detailRow}>
-              <Text style={styles.label}>Leave Type</Text>
-              <Text style={styles.value}>
-                {leave.leaveType.replace(/([A-Z])/g, " $1").trim()}
-              </Text>
-            </View>
-            <View style={styles.detailRow}>
-              <Text style={styles.label}>Start Date</Text>
-              <Text style={styles.value}>{formatDate(leave.startDate)}</Text>
-            </View>
-            <View style={styles.detailRow}>
-              <Text style={styles.label}>End Date</Text>
-              <Text style={styles.value}>{formatDate(leave.endDate)}</Text>
-            </View>
-            <View style={styles.detailRow}>
-              <Text style={styles.label}>Duration</Text>
-              <Text style={styles.value}>
-                {calculateLeaveDays(leave.startDate, leave.endDate)} day(s)
-              </Text>
-            </View>
-            <View style={styles.detailRow}>
-              <Text style={styles.label}>Status</Text>
+        {/* Leave Information */}
+        <View className="mx-4 mt-5 bg-white rounded-[24px] p-5 border border-[#EFECF8]">
+          <SectionHeading
+            icon={<FileText size={21} color="#6B46FF" />}
+            title="Leave Information"
+            subtitle="Application overview"
+          />
+
+          <InfoRow
+            label="Leave Type"
+            value={getLeaveType(leave.leaveType)}
+          />
+
+          <InfoRow
+            label="Start Date"
+            value={formatDate(leave.startDate)}
+          />
+
+          <InfoRow
+            label="End Date"
+            value={formatDate(leave.endDate)}
+          />
+
+          <InfoRow
+            label="Duration"
+            value={`${getDuration()} Day(s)`}
+            valueColor="#6B46FF"
+          />
+
+          <View className="flex-row justify-between items-center pt-4">
+            <Text className="text-[13px] text-[#89869B]">
+              Current Status
+            </Text>
+
+            <View
+              className="flex-row items-center px-3 py-2 rounded-xl"
+              style={{
+                backgroundColor: getStatusBackground(status),
+              }}
+            >
+              {getStatusIcon(status)}
               <Text
-                style={[
-                  styles.value,
-                  { color: getStatusColor(leave.status), fontWeight: "700" },
-                ]}
+                className="text-xs font-bold capitalize ml-1.5"
+                style={{ color: statusColor }}
               >
-                {leave.status.charAt(0).toUpperCase() + leave.status.slice(1)}
+                {status}
+              </Text>
+            </View>
+          </View>
+        </View>
+
+        {/* Reason */}
+        <View className="mx-4 mt-4 bg-white rounded-[24px] p-5 border border-[#EFECF8]">
+          <SectionHeading
+            icon={<FileText size={21} color="#5865D8" />}
+            title="Reason for Leave"
+            subtitle="Employee's explanation"
+          />
+
+          <View className="bg-[#F7F6FF] rounded-2xl p-4 border border-[#EFECFA]">
+            <Text className="text-[#49455F] text-sm leading-6">
+              {leave.reason?.trim() || "No reason provided."}
+            </Text>
+          </View>
+        </View>
+
+        {/* Employee Information */}
+        <View className="mx-4 mt-4 bg-white rounded-[24px] p-5 border border-[#EFECF8]">
+          <SectionHeading
+            icon={<User size={21} color="#6B46FF" />}
+            title="Employee Information"
+            subtitle="Applicant details"
+          />
+
+          <View className="flex-row items-center py-3 border-b border-[#F1EFF7]">
+            <View className="w-12 h-12 rounded-2xl bg-[#EDE9FE] items-center justify-center">
+              <Text className="text-[#6B46FF] text-lg font-extrabold">
+                {getInitial(employeeName)}
+              </Text>
+            </View>
+
+            <View className="flex-1 ml-3">
+              <Text className="text-[11px] text-[#9996AA]">
+                Employee Name
+              </Text>
+
+              <Text className="text-[#28243C] font-bold mt-1">
+                {employeeName}
+              </Text>
+            </View>
+
+            <View className="bg-[#F0ECFF] rounded-xl px-2.5 py-1.5">
+              <Text className="text-[#6B46FF] text-[10px] font-bold">
+                EMPLOYEE
               </Text>
             </View>
           </View>
 
-          <View style={styles.section}>
-            <Text style={styles.sectionTitle}>Reason</Text>
-            <View style={styles.reasonBox}>
-              <FileText size={20} color="#1976D2" />
-              <Text style={styles.reasonText}>{leave.reason}</Text>
+          <View className="flex-row items-center pt-4">
+            <View className="w-11 h-11 rounded-2xl bg-[#F0ECFF] items-center justify-center">
+              <Mail size={19} color="#6B46FF" />
+            </View>
+
+            <View className="flex-1 ml-3">
+              <Text className="text-[11px] text-[#9996AA]">
+                Email Address
+              </Text>
+
+              <Text
+                className="text-[#28243C] font-semibold mt-1 text-sm"
+                selectable
+              >
+                {employeeEmail}
+              </Text>
+            </View>
+          </View>
+        </View>
+
+        {/* Submission Timeline */}
+        <View className="mx-4 mt-4 bg-white rounded-[24px] p-5 border border-[#EFECF8]">
+          <SectionHeading
+            icon={<ShieldCheck size={21} color="#5865D8" />}
+            title="Submission Details"
+            subtitle="Application activity timeline"
+          />
+
+          <View className="flex-row">
+            <View className="items-center mr-4">
+              <View className="w-10 h-10 rounded-2xl bg-[#EDE9FE] items-center justify-center">
+                <CalendarDays size={18} color="#6B46FF" />
+              </View>
+
+              <View className="w-[2px] h-12 bg-[#E9E5F5]" />
+            </View>
+
+            <View className="flex-1 pb-6">
+              <Text className="text-[#28243C] font-bold text-sm">
+                Application Submitted
+              </Text>
+
+              <Text className="text-[#9693A8] text-xs mt-1">
+                {getAppliedDate()}
+              </Text>
+
+              <Text className="text-[#AAA7B9] text-xs mt-1">
+                Leave request created successfully
+              </Text>
             </View>
           </View>
 
-          <View style={styles.section}>
-            <Text style={styles.sectionTitle}>Employee Information</Text>
-            <View style={styles.detailRow}>
-              <Text style={styles.label}>Name</Text>
-              <View style={styles.employeeInfo}>
-                <Text style={[styles.value, { marginLeft: 6 }]}>
-                  {leave.employee.name}
-                </Text>
+          <View className="flex-row">
+            <View className="items-center mr-4">
+              <View className="w-10 h-10 rounded-2xl bg-[#EEF2FF] items-center justify-center">
+                <RefreshCw size={18} color="#5865D8" />
               </View>
             </View>
-            <View style={styles.detailRow}>
-              <Text style={styles.label}>Email</Text>
-              <Text style={styles.value}>{leave.employee.email}</Text>
+
+            <View className="flex-1">
+              <Text className="text-[#28243C] font-bold text-sm">
+                Last Updated
+              </Text>
+
+              <Text className="text-[#9693A8] text-xs mt-1">
+                {getUpdatedDate()}
+              </Text>
+
+              <Text className="text-[#AAA7B9] text-xs mt-1">
+                Latest application record update
+              </Text>
             </View>
           </View>
+        </View>
 
-          <View style={styles.section}>
-            <Text style={styles.sectionTitle}>Submission Details</Text>
-            <View style={styles.detailRow}>
-              <Text style={styles.label}>Applied On</Text>
-              <Text style={styles.value}>{formatDate(leave.createdAt)}</Text>
-            </View>
-            {leave.updatedAt !== leave.createdAt && (
-              <View style={styles.detailRow}>
-                <Text style={styles.label}>Last Updated</Text>
-                <Text style={styles.value}>{formatDate(leave.updatedAt)}</Text>
-              </View>
-            )}
+        {/* Bottom Information */}
+        <View className="mx-4 mt-4 mb-2 rounded-2xl bg-[#EDE9FE] border border-[#E3DDFB] p-4 flex-row items-start">
+          <View className="w-9 h-9 rounded-xl bg-white items-center justify-center">
+            <ShieldCheck size={19} color="#6B46FF" />
+          </View>
+
+          <View className="flex-1 ml-3">
+            <Text className="text-[#49349F] font-bold text-sm">
+              Application Information
+            </Text>
+
+            <Text className="text-[#6557A5] text-xs leading-5 mt-1">
+              This is your leave application record. Its current status
+              reflects the latest information available in the system.
+            </Text>
           </View>
         </View>
       </ScrollView>
     </SafeAreaView>
   );
 };
-
-const styles = StyleSheet.create({
-  container: {
-    flex: 1,
-    backgroundColor: "#E3F2FD",
-  },
-  headerBar: {
-    backgroundColor: "#fff",
-    padding: 16,
-    flexDirection: "row",
-    alignItems: "center",
-    elevation: 4,
-    shadowColor: "#000",
-    shadowOffset: { width: 0, height: 2 },
-    shadowOpacity: 0.15,
-    shadowRadius: 4,
-  },
-  backButton: {
-    marginRight: 12,
-  },
-  headerTitle: {
-    fontSize: 22,
-    fontWeight: "bold",
-    color: "#1976D2",
-  },
-  scrollContainer: {
-    flex: 1,
-  },
-  header: {
-    backgroundColor: "#1976D2",
-    paddingVertical: 40,
-    paddingHorizontal: 20,
-    borderBottomLeftRadius: 25,
-    borderBottomRightRadius: 25,
-    alignItems: "center",
-  },
-  iconCircle: {
-    backgroundColor: "#1565C0",
-    padding: 20,
-    borderRadius: 50,
-    marginBottom: 16,
-    shadowColor: "#0D47A1",
-    shadowOffset: { width: 0, height: 6 },
-    shadowOpacity: 0.4,
-    shadowRadius: 8,
-    elevation: 8,
-  },
-  title: {
-    fontSize: 28,
-    fontWeight: "700",
-    color: "#fff",
-    marginBottom: 12,
-    textAlign: "center",
-    letterSpacing: 1,
-  },
-  statusBadge: {
-    paddingHorizontal: 20,
-    paddingVertical: 8,
-    borderRadius: 20,
-  },
-  statusText: {
-    fontSize: 18,
-    fontWeight: "600",
-  },
-  detailsContainer: {
-    padding: 20,
-  },
-  section: {
-    backgroundColor: "#fff",
-    borderRadius: 15,
-    padding: 18,
-    marginBottom: 18,
-    shadowColor: "#000",
-    shadowOffset: { width: 0, height: 4 },
-    shadowOpacity: 0.12,
-    shadowRadius: 6,
-    elevation: 6,
-  },
-  sectionTitle: {
-    fontSize: 20,
-    fontWeight: "700",
-    color: "#1565C0",
-    marginBottom: 14,
-  },
-  detailRow: {
-    flexDirection: "row",
-    justifyContent: "space-between",
-    alignItems: "center",
-    paddingVertical: 10,
-    borderBottomColor: "#E3F2FD",
-    borderBottomWidth: 1,
-  },
-  label: {
-    fontSize: 16,
-    color: "#546E7A",
-    flex: 1,
-    fontWeight: "600",
-  },
-  value: {
-    fontSize: 16,
-    color: "#212121",
-    fontWeight: "500",
-    flex: 2,
-    textAlign: "right",
-  },
-  reasonBox: {
-    flexDirection: "row",
-    alignItems: "flex-start",
-    backgroundColor: "#E3F2FD",
-    padding: 12,
-    borderRadius: 12,
-  },
-  reasonText: {
-    fontSize: 16,
-    color: "#37474F",
-    marginLeft: 12,
-    lineHeight: 22,
-    flex: 1,
-  },
-  employeeInfo: {
-    flexDirection: "row",
-    alignItems: "center",
-    justifyContent: "flex-end",
-    flex: 2,
-  },
-  loadingContainer: {
-    flex: 1,
-    justifyContent: "center",
-    alignItems: "center",
-  },
-  loadingText: {
-    marginTop: 16,
-    fontSize: 16,
-    color: "#90A4AE",
-  },
-  errorContainer: {
-    flex: 1,
-    justifyContent: "center",
-    alignItems: "center",
-  },
-  errorText: {
-    fontSize: 18,
-    color: "#D32F2F",
-  },
-});
 
 export default LeaveDetailScreen;

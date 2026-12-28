@@ -158,7 +158,7 @@ const LeaveScreen = () => {
 
         {/* History List Container */}
         <View style={styles.historySection}>
-          <LeaveHistory employeeId={employeeId} activeTab={activeTab} />
+          <LeaveHistory employeeId={employeeId} activeTab={activeTab} refresh={refreshTrigger}/>
         </View>
       </ScrollView>
 

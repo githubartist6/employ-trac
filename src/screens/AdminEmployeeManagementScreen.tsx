@@ -57,19 +57,20 @@ interface Employee {
 
 const API = "https://employ-trac.onrender.com";
 
+// Brand colors used for icons and PDF generation
 const COLORS = {
   primary: "#7B61FF",
-  primaryDark: "#6B46FF",
-  secondary: "#2196F3",
-  success: "#16A34A",
-  warning: "#F59E0B",
-  error: "#EF4444",
-  neutral: "#6B7280",
-  background: "#F6F7FB",
+  primaryDark: "#6247E8",
+  secondary: "#3985E8",
+  success: "#159B83",
+  warning: "#E5A13A",
+  error: "#E05252",
+  neutral: "#858A9B",
+  background: "#F5F6FC",
   card: "#FFFFFF",
-  border: "#E5E7EB",
-  text: "#1F2937",
-  secondaryText: "#6B7280",
+  border: "#E8EAF2",
+  text: "#25283A",
+  secondaryText: "#777D91",
 };
 
 const EmployeeManagementScreen = () => {
@@ -608,22 +609,17 @@ const EmployeeManagementScreen = () => {
   };
 
   // Employee Card
-  const renderEmployeeCard = ({
-    item,
-  }: {
-    item: Employee;
-  }) => {
+  const renderEmployeeCard = ({ item }: { item: Employee }) => {
     const isSelected = selectedEmployees.includes(item._id);
 
     return (
       <View
-        className="rounded-xl p-4 mb-3"
-        style={{
-          backgroundColor: isSelected ? "#F2EFFF" : COLORS.card,
-          borderWidth: isSelected ? 1.5 : 1,
-          borderColor: isSelected ? COLORS.primary : COLORS.border,
-          elevation: isSelected ? 2 : 1,
-        }}
+        className={`rounded-2xl p-4 mb-3 border ${
+          isSelected
+            ? "bg-violet-50 border-violet-400"
+            : "bg-white border-slate-200"
+        }`}
+        style={{ elevation: 2 }}
       >
         <TouchableOpacity
           className="flex-row items-center"
@@ -641,48 +637,37 @@ const EmployeeManagementScreen = () => {
                   ? `${API}/${item.profilePicture}`
                   : "https://via.placeholder.com/48",
               }}
-              className="w-14 h-14 rounded-full mr-3"
+              className="w-14 h-14 rounded-full mr-3 border-2 border-violet-100"
             />
 
             {isSelected && (
-              <View
-                className="absolute -top-1 -left-1 w-5 h-5 rounded-full items-center justify-center"
-                style={{ backgroundColor: COLORS.primary }}
-              >
+              <View className="absolute -top-1 -left-1 w-5 h-5 rounded-full bg-violet-600 items-center justify-center">
                 <Check size={13} color="#FFFFFF" strokeWidth={3} />
               </View>
             )}
           </View>
 
           <View className="flex-1">
-            <Text
-              className="font-bold text-lg"
-              style={{ color: COLORS.text }}
-            >
+            <Text className="font-bold text-lg text-slate-800">
               {item.name}
             </Text>
 
-            <Text style={{ color: COLORS.secondaryText }}>
+            <Text className="text-slate-500 text-sm">
               {item.position || "N/A"}
             </Text>
 
             <View className="flex-row mt-2 items-center">
-              <Building size={14} color={COLORS.secondaryText} />
-
-              <Text
-                className="text-sm ml-1"
-                style={{ color: COLORS.secondaryText }}
-              >
+              <Building size={14} color="#858A9B" />
+              <Text className="text-sm ml-1 text-slate-500">
                 {item.department || "N/A"}
               </Text>
             </View>
 
             <View className="flex-row mt-1 items-center">
-              <Mail size={14} color={COLORS.secondaryText} />
-
+              <Mail size={14} color="#858A9B" />
               <Text
-                className="text-sm ml-1"
-                style={{ color: COLORS.secondaryText }}
+                className="text-sm ml-1 text-slate-500 flex-1"
+                numberOfLines={1}
               >
                 {item.email}
               </Text>
@@ -690,41 +675,31 @@ const EmployeeManagementScreen = () => {
 
             {item.dateOfJoining && (
               <View className="flex-row mt-1 items-center">
-                <Calendar size={14} color={COLORS.secondaryText} />
-
-                <Text
-                  className="text-sm ml-1"
-                  style={{ color: COLORS.secondaryText }}
-                >
+                <Calendar size={14} color="#858A9B" />
+                <Text className="text-sm ml-1 text-slate-500">
                   {new Date(item.dateOfJoining).toLocaleDateString()}
                 </Text>
               </View>
             )}
           </View>
 
-          <View className="items-center">
+          <View className="items-center ml-1">
             {isSelected && (
-              <View
-                className="rounded-full px-2 py-1 mb-2"
-                style={{ backgroundColor: "#E7E0FF" }}
-              >
-                <Text
-                  className="text-xs font-bold"
-                  style={{ color: COLORS.primaryDark }}
-                >
+              <View className="rounded-full px-2 py-1 mb-2 bg-violet-100">
+                <Text className="text-xs font-bold text-violet-700">
                   Selected
                 </Text>
               </View>
             )}
 
             <TouchableOpacity
-              className="p-2"
+              className="p-2 rounded-full active:bg-slate-100"
               onPress={(event) => {
                 event.stopPropagation();
                 openEmployeeMenu(item);
               }}
             >
-              <MoreVertical size={21} color={COLORS.neutral} />
+              <MoreVertical size={21} color="#858A9B" />
             </TouchableOpacity>
           </View>
         </TouchableOpacity>
@@ -733,61 +708,42 @@ const EmployeeManagementScreen = () => {
   };
 
   return (
-    <View
-      className="flex-1"
-      style={{ backgroundColor: COLORS.background }}
-    >
+    <View className="flex-1 bg-slate-50">
       {/* Header */}
-      <View
-        className="pt-12 pb-4 px-4"
-        style={{
-          backgroundColor: COLORS.card,
-          elevation: 2,
-        }}
-      >
+      <View className="pt-12 pb-4 px-4 bg-white shadow-sm">
         <View className="flex-row justify-between items-center mb-4 mt-2">
-          <View>
-            <Text
-              className="text-2xl font-bold"
-              style={{ color: COLORS.text }}
-            >
+          <View className="flex-1">
+            <Text className="text-2xl font-bold text-slate-800">
               Employee Management
             </Text>
 
-            <Text
-              className="text-sm mt-1"
-              style={{ color: COLORS.secondaryText }}
-            >
+            <Text className="text-sm mt-1 text-slate-500">
               Manage your employees
             </Text>
           </View>
 
+          {/* Add Employee Button */}
           <TouchableOpacity
-            className="rounded-full p-3"
-            style={{ backgroundColor: COLORS.primary }}
+            className="flex-row items-center px-4 py-3 rounded-xl bg-violet-600 ml-2"
             onPress={() => setShowAddModal(true)}
-            activeOpacity={0.8}
+            activeOpacity={0.85}
+            style={{ elevation: 3 }}
           >
-            <Plus size={20} color="#FFFFFF" />
+            <Plus size={19} color="#FFFFFF" strokeWidth={2.8} />
+            <Text className="text-white font-bold ml-1.5">
+              Add Emp
+            </Text>
           </TouchableOpacity>
         </View>
 
         {/* Search */}
-        <View
-          className="flex-row items-center rounded-xl px-3 py-2 mb-3"
-          style={{
-            backgroundColor: COLORS.background,
-            borderWidth: 1,
-            borderColor: COLORS.border,
-          }}
-        >
-          <Search size={20} color={COLORS.neutral} />
+        <View className="flex-row items-center rounded-xl px-3 py-3 mb-3 bg-slate-50 border border-slate-200">
+          <Search size={20} color="#858A9B" />
 
           <TextInput
-            className="flex-1 ml-2"
-            style={{ color: COLORS.text }}
+            className="flex-1 ml-2 text-slate-800"
             placeholder="Search employees..."
-            placeholderTextColor={COLORS.neutral}
+            placeholderTextColor="#858A9B"
             value={searchQuery}
             onChangeText={setSearchQuery}
           />
@@ -805,22 +761,16 @@ const EmployeeManagementScreen = () => {
             return (
               <TouchableOpacity
                 onPress={() => setSelectedDepartment(item)}
-                className="px-4 py-2 rounded-full mr-2"
-                style={{
-                  backgroundColor: isActive
-                    ? COLORS.primary
-                    : COLORS.background,
-                  borderWidth: 1,
-                  borderColor: isActive
-                    ? COLORS.primary
-                    : COLORS.border,
-                }}
+                className={`px-4 py-2 rounded-full mr-2 border ${
+                  isActive
+                    ? "bg-violet-600 border-violet-600"
+                    : "bg-slate-50 border-slate-200"
+                }`}
               >
                 <Text
-                  className="font-semibold"
-                  style={{
-                    color: isActive ? "#FFFFFF" : COLORS.secondaryText,
-                  }}
+                  className={`font-semibold ${
+                    isActive ? "text-white" : "text-slate-600"
+                  }`}
                 >
                   {item}
                 </Text>
@@ -832,10 +782,7 @@ const EmployeeManagementScreen = () => {
 
       {/* Bulk Actions */}
       {selectedEmployees.length > 0 && (
-        <View
-          className="px-4 py-3"
-          style={{ backgroundColor: COLORS.primary }}
-        >
+        <View className="px-4 py-3 bg-violet-600">
           <View className="flex-row justify-between items-center mb-3">
             <View className="flex-row items-center">
               <CheckCheck size={19} color="#FFFFFF" />
@@ -856,16 +803,12 @@ const EmployeeManagementScreen = () => {
             {/* Send Notification */}
             <TouchableOpacity
               onPress={handleSendNotification}
-              className="flex-1 rounded-lg py-3 mr-2 flex-row justify-center items-center"
-              style={{ backgroundColor: "#FFFFFF" }}
+              className="flex-1 rounded-xl py-3 mr-2 flex-row justify-center items-center bg-white"
               activeOpacity={0.8}
             >
               <Bell size={18} color={COLORS.primary} />
 
-              <Text
-                className="font-bold ml-2"
-                style={{ color: COLORS.primary }}
-              >
+              <Text className="font-bold ml-2 text-violet-700">
                 Send Notification
               </Text>
             </TouchableOpacity>
@@ -874,19 +817,14 @@ const EmployeeManagementScreen = () => {
             <TouchableOpacity
               onPress={showExportOptions}
               disabled={exporting}
-              className="flex-1 rounded-lg py-3 ml-2 flex-row justify-center items-center"
-              style={{
-                backgroundColor: "#FFFFFF",
-                opacity: exporting ? 0.6 : 1,
-              }}
+              className={`flex-1 rounded-xl py-3 ml-2 flex-row justify-center items-center bg-white ${
+                exporting ? "opacity-60" : ""
+              }`}
               activeOpacity={0.8}
             >
               <Download size={18} color={COLORS.secondary} />
 
-              <Text
-                className="font-bold ml-2"
-                style={{ color: COLORS.secondary }}
-              >
+              <Text className="font-bold ml-2 text-blue-600">
                 {exporting ? "Exporting..." : "Export List"}
               </Text>
             </TouchableOpacity>
@@ -897,7 +835,8 @@ const EmployeeManagementScreen = () => {
       {/* Loading */}
       {loading && (
         <View className="flex-1 justify-center items-center">
-          <Text style={{ color: COLORS.secondaryText }}>
+          <ActivityIndicator size="large" color={COLORS.primary} />
+          <Text className="text-slate-500 mt-3">
             Loading employees...
           </Text>
         </View>
@@ -906,16 +845,12 @@ const EmployeeManagementScreen = () => {
       {/* Error */}
       {error && (
         <View className="flex-1 justify-center items-center px-4">
-          <Text
-            className="text-center mb-4"
-            style={{ color: COLORS.error }}
-          >
+          <Text className="text-center mb-4 text-red-500">
             {error}
           </Text>
 
           <TouchableOpacity
-            className="px-4 py-2 rounded-lg"
-            style={{ backgroundColor: COLORS.primary }}
+            className="px-5 py-3 rounded-xl bg-violet-600"
             onPress={fetchEmployees}
           >
             <Text className="text-white font-semibold">Retry</Text>
@@ -931,40 +866,35 @@ const EmployeeManagementScreen = () => {
           keyExtractor={(item) => item._id}
           className="px-4 pt-4"
           extraData={selectedEmployees}
+          showsVerticalScrollIndicator={false}
           ListHeaderComponent={
             <View className="flex-row justify-between items-center mb-3">
-              <Text
-                className="font-semibold"
-                style={{ color: COLORS.secondaryText }}
-              >
+              <Text className="font-semibold text-slate-500">
                 Total Employees: {filteredEmployees.length}
               </Text>
 
               <TouchableOpacity
                 onPress={selectAllEmployees}
                 disabled={filteredEmployees.length === 0}
-                className="flex-row items-center px-3 py-2 rounded-lg"
+                className={`flex-row items-center px-3 py-2 rounded-xl border border-violet-500 ${
+                  allFilteredSelected
+                    ? "bg-violet-600"
+                    : "bg-violet-50"
+                }`}
                 style={{
-                  backgroundColor: allFilteredSelected
-                    ? COLORS.primary
-                    : "#EEE9FF",
-                  borderWidth: 1,
-                  borderColor: COLORS.primary,
                   opacity: filteredEmployees.length === 0 ? 0.5 : 1,
                 }}
-                activeOpacity={0.8}
               >
                 {allFilteredSelected && (
                   <Check size={16} color="#FFFFFF" />
                 )}
 
                 <Text
-                  className="font-bold ml-1"
-                  style={{
-                    color: allFilteredSelected
-                      ? "#FFFFFF"
-                      : COLORS.primary,
-                  }}
+                  className={`font-bold ml-1 ${
+                    allFilteredSelected
+                      ? "text-white"
+                      : "text-violet-700"
+                  }`}
                 >
                   {allFilteredSelected ? "All Selected" : "Select All"}
                 </Text>
@@ -972,14 +902,17 @@ const EmployeeManagementScreen = () => {
             </View>
           }
           ListEmptyComponent={
-            <View className="flex-1 justify-center items-center py-10">
-              <User size={48} color={COLORS.neutral} />
+            <View className="flex-1 justify-center items-center py-12">
+              <View className="w-20 h-20 rounded-full bg-violet-50 items-center justify-center">
+                <User size={42} color={COLORS.primary} />
+              </View>
 
-              <Text
-                className="mt-2"
-                style={{ color: COLORS.secondaryText }}
-              >
+              <Text className="mt-3 font-semibold text-slate-700">
                 No employees found
+              </Text>
+
+              <Text className="text-sm text-slate-400 mt-1">
+                Try changing your search or filter
               </Text>
             </View>
           }
@@ -1004,64 +937,56 @@ const EmployeeManagementScreen = () => {
         <TouchableOpacity
           activeOpacity={1}
           onPress={closeEmployeeMenu}
-          className="flex-1 justify-center items-center px-6"
-          style={{ backgroundColor: "rgba(0,0,0,0.4)" }}
+          className="flex-1 justify-center items-center px-6 bg-black/40"
         >
           <TouchableOpacity
             activeOpacity={1}
             onPress={() => {}}
-            className="w-full rounded-2xl p-5"
-            style={{ backgroundColor: COLORS.card }}
+            className="w-full rounded-2xl p-5 bg-white"
           >
-            <Text
-              className="text-lg font-bold mb-1"
-              style={{ color: COLORS.text }}
-            >
+            <Text className="text-lg font-bold mb-1 text-slate-800">
               {menuEmployee?.name}
             </Text>
 
-            <Text
-              className="text-sm mb-4"
-              style={{ color: COLORS.secondaryText }}
-            >
+            <Text className="text-sm mb-4 text-slate-500">
               Choose an option
             </Text>
 
             <TouchableOpacity
               onPress={handleViewEmployee}
-              className="flex-row items-center py-3"
+              className="flex-row items-center py-4 border-b border-slate-100"
             >
-              <User size={19} color={COLORS.primary} />
-              <Text
-                className="font-semibold ml-3"
-                style={{ color: COLORS.text }}
-              >
+              <View className="w-9 h-9 rounded-xl bg-violet-50 items-center justify-center">
+                <User size={19} color={COLORS.primary} />
+              </View>
+
+              <Text className="font-semibold ml-3 text-slate-700">
                 View Employee
               </Text>
             </TouchableOpacity>
 
             <TouchableOpacity
               onPress={handleEditEmployee}
-              className="flex-row items-center py-3"
+              className="flex-row items-center py-4 border-b border-slate-100"
             >
-              <Plus size={19} color={COLORS.secondary} />
-              <Text
-                className="font-semibold ml-3"
-                style={{ color: COLORS.text }}
-              >
+              <View className="w-9 h-9 rounded-xl bg-blue-50 items-center justify-center">
+                <Plus size={19} color={COLORS.secondary} />
+              </View>
+
+              <Text className="font-semibold ml-3 text-slate-700">
                 Edit Employee
               </Text>
             </TouchableOpacity>
 
             <TouchableOpacity
               onPress={handleMenuSelection}
-              className="flex-row items-center py-3"
+              className="flex-row items-center py-4"
             >
-              <Check size={19} color={COLORS.success} />
-              <Text
-                className="font-semibold ml-3"
-                style={{ color: COLORS.text }}
-              >
+              <View className="w-9 h-9 rounded-xl bg-emerald-50 items-center justify-center">
+                <Check size={19} color={COLORS.success} />
+              </View>
+
+              <Text className="font-semibold ml-3 text-slate-700">
                 {menuEmployee &&
                 selectedEmployees.includes(menuEmployee._id)
                   ? "Deselect Employee"
@@ -1071,13 +996,9 @@ const EmployeeManagementScreen = () => {
 
             <TouchableOpacity
               onPress={closeEmployeeMenu}
-              className="items-center rounded-lg py-3 mt-3"
-              style={{ backgroundColor: COLORS.background }}
+              className="items-center rounded-xl py-3 mt-3 bg-slate-100"
             >
-              <Text
-                className="font-bold"
-                style={{ color: COLORS.neutral }}
-              >
+              <Text className="font-bold text-slate-600">
                 Cancel
               </Text>
             </TouchableOpacity>
@@ -1092,36 +1013,20 @@ const EmployeeManagementScreen = () => {
         presentationStyle="fullScreen"
         onRequestClose={closeNotificationModal}
       >
-        <View className="flex-1" style={{ backgroundColor: COLORS.background }}>
+        <View className="flex-1 bg-slate-50">
           {/* Modal Header */}
-          <View
-            className="flex-row justify-between items-center px-4 py-4"
-            style={{
-              backgroundColor: COLORS.card,
-              borderBottomWidth: 1,
-              borderBottomColor: COLORS.border,
-            }}
-          >
+          <View className="flex-row justify-between items-center px-4 py-4 bg-white border-b border-slate-200">
             <View className="flex-row items-center">
-              <View
-                className="rounded-full p-2 mr-3"
-                style={{ backgroundColor: "#EEE9FF" }}
-              >
+              <View className="rounded-xl p-2 mr-3 bg-violet-50">
                 <Bell size={21} color={COLORS.primary} />
               </View>
 
               <View>
-                <Text
-                  className="text-lg font-bold"
-                  style={{ color: COLORS.text }}
-                >
+                <Text className="text-lg font-bold text-slate-800">
                   Send Notification
                 </Text>
 
-                <Text
-                  className="text-xs"
-                  style={{ color: COLORS.secondaryText }}
-                >
+                <Text className="text-xs text-slate-500">
                   {selectedEmployees.length} employees selected
                 </Text>
               </View>
@@ -1130,9 +1035,9 @@ const EmployeeManagementScreen = () => {
             <TouchableOpacity
               onPress={closeNotificationModal}
               disabled={sendingNotification}
-              className="p-2"
+              className="p-2 rounded-full bg-slate-100"
             >
-              <X size={24} color={COLORS.neutral} />
+              <X size={23} color={COLORS.neutral} />
             </TouchableOpacity>
           </View>
 
@@ -1142,38 +1047,24 @@ const EmployeeManagementScreen = () => {
             keyboardShouldPersistTaps="handled"
           >
             {/* Selected Employees */}
-            <View
-              className="rounded-xl p-4 mb-5 flex-row items-center"
-              style={{
-                backgroundColor: "#EEE9FF",
-                borderWidth: 1,
-                borderColor: "#D9CEFF",
-              }}
-            >
-              <CheckCheck size={22} color={COLORS.primary} />
+            <View className="rounded-2xl p-4 mb-5 flex-row items-center bg-violet-50 border border-violet-200">
+              <View className="w-11 h-11 rounded-xl bg-white items-center justify-center">
+                <CheckCheck size={22} color={COLORS.primary} />
+              </View>
 
               <View className="ml-3 flex-1">
-                <Text
-                  className="font-bold"
-                  style={{ color: COLORS.primaryDark }}
-                >
+                <Text className="font-bold text-violet-800">
                   Recipients
                 </Text>
 
-                <Text
-                  className="text-sm mt-1"
-                  style={{ color: COLORS.secondaryText }}
-                >
+                <Text className="text-sm mt-1 text-slate-500">
                   Notification will be saved for {selectedEmployees.length} selected employee(s).
                 </Text>
               </View>
             </View>
 
             {/* Title */}
-            <Text
-              className="font-bold mb-2"
-              style={{ color: COLORS.text }}
-            >
+            <Text className="font-bold mb-2 text-slate-800">
               Notification Title *
             </Text>
 
@@ -1181,23 +1072,14 @@ const EmployeeManagementScreen = () => {
               value={notificationTitle}
               onChangeText={setNotificationTitle}
               placeholder="Enter notification title"
-              placeholderTextColor={COLORS.neutral}
+              placeholderTextColor="#858A9B"
               maxLength={150}
               editable={!sendingNotification}
-              className="rounded-xl px-4 py-4 mb-5"
-              style={{
-                backgroundColor: COLORS.card,
-                borderWidth: 1,
-                borderColor: COLORS.border,
-                color: COLORS.text,
-              }}
+              className="rounded-xl px-4 py-4 mb-5 bg-white border border-slate-200 text-slate-800"
             />
 
             {/* Message */}
-            <Text
-              className="font-bold mb-2"
-              style={{ color: COLORS.text }}
-            >
+            <Text className="font-bold mb-2 text-slate-800">
               Notification Message *
             </Text>
 
@@ -1205,74 +1087,40 @@ const EmployeeManagementScreen = () => {
               value={notificationMessage}
               onChangeText={setNotificationMessage}
               placeholder="Write your notification message here..."
-              placeholderTextColor={COLORS.neutral}
+              placeholderTextColor="#858A9B"
               multiline
               textAlignVertical="top"
               maxLength={2000}
               editable={!sendingNotification}
-              className="rounded-xl px-4 py-4"
-              style={{
-                minHeight: 160,
-                backgroundColor: COLORS.card,
-                borderWidth: 1,
-                borderColor: COLORS.border,
-                color: COLORS.text,
-              }}
+              className="rounded-xl px-4 py-4 bg-white border border-slate-200 text-slate-800"
+              style={{ minHeight: 160 }}
             />
 
-            <Text
-              className="text-right text-xs mt-2"
-              style={{ color: COLORS.secondaryText }}
-            >
+            <Text className="text-right text-xs mt-2 text-slate-400">
               {notificationMessage.length}/2000 characters
             </Text>
 
-            <View
-              className="rounded-xl p-4 mt-5"
-              style={{
-                backgroundColor: COLORS.card,
-                borderWidth: 1,
-                borderColor: COLORS.border,
-              }}
-            >
-              <Text
-                className="font-bold mb-1"
-                style={{ color: COLORS.text }}
-              >
+            <View className="rounded-xl p-4 mt-5 bg-white border border-slate-200">
+              <Text className="font-bold mb-1 text-slate-800">
                 Note
               </Text>
 
-              <Text
-                className="text-sm"
-                style={{ color: COLORS.secondaryText }}
-              >
+              <Text className="text-sm text-slate-500">
                 This notification will appear in the selected employees' in-app notification list.
               </Text>
             </View>
           </ScrollView>
 
           {/* Footer Buttons */}
-          <View
-            className="flex-row p-4"
-            style={{
-              backgroundColor: COLORS.card,
-              borderTopWidth: 1,
-              borderTopColor: COLORS.border,
-            }}
-          >
+          <View className="flex-row p-4 bg-white border-t border-slate-200">
             <TouchableOpacity
               onPress={closeNotificationModal}
               disabled={sendingNotification}
-              className="flex-1 rounded-xl py-4 mr-2 items-center"
-              style={{
-                backgroundColor: COLORS.background,
-                opacity: sendingNotification ? 0.5 : 1,
-              }}
+              className={`flex-1 rounded-xl py-4 mr-2 items-center bg-slate-100 ${
+                sendingNotification ? "opacity-50" : ""
+              }`}
             >
-              <Text
-                className="font-bold"
-                style={{ color: COLORS.neutral }}
-              >
+              <Text className="font-bold text-slate-600">
                 Cancel
               </Text>
             </TouchableOpacity>
@@ -1280,11 +1128,9 @@ const EmployeeManagementScreen = () => {
             <TouchableOpacity
               onPress={submitNotification}
               disabled={sendingNotification}
-              className="flex-1 rounded-xl py-4 ml-2 flex-row justify-center items-center"
-              style={{
-                backgroundColor: COLORS.primary,
-                opacity: sendingNotification ? 0.7 : 1,
-              }}
+              className={`flex-1 rounded-xl py-4 ml-2 flex-row justify-center items-center bg-violet-600 ${
+                sendingNotification ? "opacity-70" : ""
+              }`}
             >
               {sendingNotification ? (
                 <ActivityIndicator color="#FFFFFF" />

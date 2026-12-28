@@ -1,14 +1,21 @@
+
 import { View, Text, TouchableOpacity } from "react-native";
 import React from "react";
-import { ChevronRight, HelpCircle, Shield } from "lucide-react-native";
+import {
+  ChevronRight,
+  HelpCircle,
+  Shield,
+} from "lucide-react-native";
 import { useNavigation, NavigationProp } from "@react-navigation/native";
 
 type RootStackParamList = {
   HolidayCalendarScreen: undefined;
+  HelpSupport: undefined;
 };
 
 const SecurityAndPolicy = () => {
   const navigation = useNavigation<NavigationProp<RootStackParamList>>();
+
   return (
     <View className="bg-white rounded-xl shadow-sm mb-6">
       <View className="flex-row items-center justify-between p-4 border-b border-gray-100">
@@ -20,13 +27,21 @@ const SecurityAndPolicy = () => {
         </View>
       </View>
 
-      <TouchableOpacity className="flex-row items-center justify-between p-4">
+      {/* Help & Support */}
+      <TouchableOpacity
+        className="flex-row items-center justify-between p-4"
+        onPress={() => navigation.navigate("HelpSupport")}
+      >
         <View className="flex-row items-center">
           <HelpCircle size={20} color="#2196F3" className="mr-3" />
-          <Text className="text-gray-800 font-medium ml-2">Help & Support</Text>
+          <Text className="text-gray-800 font-medium ml-2">
+            Help & Support
+          </Text>
         </View>
+        <ChevronRight size={20} color="#9E9E9E" />
       </TouchableOpacity>
 
+      {/* Holiday Calendar */}
       <TouchableOpacity
         className="flex-row items-center justify-between p-4"
         onPress={() => navigation.navigate("HolidayCalendarScreen")}

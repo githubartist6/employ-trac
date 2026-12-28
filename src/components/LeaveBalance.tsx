@@ -29,8 +29,9 @@ const LeaveBalance = ({
   });
 
   useEffect(() => {
-    fetchLeaveData();
-  }, [refresh]);
+  setLoading(true);
+  fetchLeaveData();
+}, [refresh, employeeId]);
 
   const fetchLeaveData = async () => {
     try {
@@ -75,8 +76,9 @@ const LeaveBalance = ({
 
       if (leavesData.success) {
         const approvedLeaves = leavesData.data.filter(
-          (leave: any) => leave.status === "approved"
-        );
+  (leave: any) =>
+    (leave.status || "").toLowerCase().trim() === "approved"
+);
         const currentYear = new Date().getFullYear();
         const currentYearLeaves = approvedLeaves.filter(
           (leave: any) =>

@@ -15,9 +15,9 @@ import { Calendar, FileText, Upload } from "lucide-react-native";
 import AsyncStorage from "@react-native-async-storage/async-storage";
 
 const leaveTypes = [
-  { key: "CL-CasualLeave", label: "Casual Leave" },
-  { key: "SL-SickLeave", label: "Sick Leave" },
-  { key: "EL-EarnedLeave", label: "Earned Leave" },
+  { key: "CL-CasualLeave", label: "Casual Leave", limit: 6 },
+  { key: "SL-SickLeave", label: "Sick Leave", limit: 6 },
+  { key: "EL-EarnedLeave", label: "Earned Leave", limit: 12 },
 ];
 
 interface FormData {
@@ -39,7 +39,7 @@ const NewLeaveApplication: React.FC<NewLeaveApplicationProps> = ({
   const [formData, setFormData] = useState<FormData>({
     startDate: "",
     endDate: "",
-    leaveType: "CL-CasualLeave",
+    leaveType: "",
     reason: "",
     attachment: null,
   });
@@ -54,6 +54,12 @@ const NewLeaveApplication: React.FC<NewLeaveApplicationProps> = ({
   const [pickerMode, setPickerMode] = useState<"start" | "end">("start");
   const [tempDate, setTempDate] = useState<Date>(new Date());
   const [loading, setLoading] = useState(false);
+  const [dateWarning, setDateWarning] = useState("");
+
+  // Maximum leave days according to leave type
+  const getLeaveLimit = (leaveType = formData.leaveType) => {
+    return leaveTypes.find((item) => item.key === leaveType)?.limit || 6;
+  };
 
   // Tomorrow: start date must be after today
   const getTomorrow = () => {
@@ -78,23 +84,24 @@ const NewLeaveApplication: React.FC<NewLeaveApplicationProps> = ({
     return new Date(year, month - 1, day, 12, 0, 0);
   };
 
-  // Add one calendar month safely
-  const addOneMonth = (date: Date) => {
+  // Add calendar days
+  const addDays = (date: Date, days: number) => {
     const result = new Date(date);
-    const originalDay = result.getDate();
-
-    result.setDate(1);
-    result.setMonth(result.getMonth() + 1);
-
-    const lastDay = new Date(
-      result.getFullYear(),
-      result.getMonth() + 1,
-      0
-    ).getDate();
-
-    result.setDate(Math.min(originalDay, lastDay));
-
+    result.setDate(result.getDate() + days);
     return result;
+  };
+
+  // Maximum allowed end date according to selected leave type
+  const getMaximumEndDate = (
+    startDate: string,
+    leaveType = formData.leaveType
+  ) => {
+    if (!startDate) return undefined;
+
+    const limit = getLeaveLimit(leaveType);
+
+    // Inclusive duration: 6 days means start date + 5 days
+    return addDays(parseDate(startDate), limit - 1);
   };
 
   const getMinimumDate = () => {
@@ -107,20 +114,32 @@ const NewLeaveApplication: React.FC<NewLeaveApplicationProps> = ({
 
   const getMaximumDate = () => {
     if (pickerMode === "end" && formData.startDate) {
-      return addOneMonth(parseDate(formData.startDate));
+      return getMaximumEndDate(formData.startDate);
     }
 
-    // Start date can be any future date.
     return undefined;
   };
 
+  // Open date picker only after leave type selection
   const openDatePicker = (mode: "start" | "end") => {
+    if (!formData.leaveType) {
+      Alert.alert(
+        "Select Leave Type",
+        "Please select your leave type before selecting dates."
+      );
+      return;
+    }
+
     if (mode === "end" && !formData.startDate) {
-      Alert.alert("Select Start Date", "Please select your start date first.");
+      Alert.alert(
+        "Select Start Date",
+        "Please select your start date first."
+      );
       return;
     }
 
     setPickerMode(mode);
+    setDateWarning("");
 
     const minimumDate =
       mode === "start"
@@ -129,7 +148,7 @@ const NewLeaveApplication: React.FC<NewLeaveApplicationProps> = ({
 
     const maximumDate =
       mode === "end"
-        ? addOneMonth(parseDate(formData.startDate))
+        ? getMaximumEndDate(formData.startDate)
         : undefined;
 
     const selectedDate =
@@ -157,7 +176,6 @@ const NewLeaveApplication: React.FC<NewLeaveApplicationProps> = ({
 
     const tomorrowString = formatDate(getTomorrow());
 
-    // No today or past date allowed for start/end.
     if (formatted < tomorrowString) {
       Alert.alert(
         "Invalid Date",
@@ -173,7 +191,7 @@ const NewLeaveApplication: React.FC<NewLeaveApplicationProps> = ({
       }
 
       const maximumEnd = formatDate(
-        addOneMonth(parseDate(formData.startDate))
+        getMaximumEndDate(formData.startDate)!
       );
 
       if (formatted < formData.startDate) {
@@ -185,18 +203,22 @@ const NewLeaveApplication: React.FC<NewLeaveApplicationProps> = ({
       }
 
       if (formatted > maximumEnd) {
-        Alert.alert(
-          "Invalid Date",
-          "Leave duration cannot be more than one month."
+        setDateWarning(
+          `Maximum ${getLeaveLimit()} days allowed for ${
+            leaveTypes.find(
+              (item) => item.key === formData.leaveType
+            )?.label
+          }. Please select an earlier date.`
         );
         return false;
       }
     }
 
     if (field === "startDate") {
-      const maximumEnd = formatDate(addOneMonth(date));
+      const maximumEnd = formatDate(
+        getMaximumEndDate(formatted)!
+      );
 
-      // Clear end date if it is outside the new range.
       if (
         formData.endDate &&
         (
@@ -216,6 +238,7 @@ const NewLeaveApplication: React.FC<NewLeaveApplicationProps> = ({
           endDate: "",
         }));
 
+        setDateWarning("");
         return true;
       }
     }
@@ -230,21 +253,45 @@ const NewLeaveApplication: React.FC<NewLeaveApplicationProps> = ({
       [field]: "",
     }));
 
+    setDateWarning("");
     return true;
   };
 
   const onDateChange = (event: any, selectedDate?: Date) => {
     if (Platform.OS === "android") {
-      setShowPicker(false);
-
       if (event.type === "set" && selectedDate) {
-        updateSelectedDate(selectedDate);
+        const updated = updateSelectedDate(selectedDate);
+
+        if (!updated) {
+          Alert.alert(
+            "Leave Duration Exceeded",
+            `Maximum ${getLeaveLimit()} days allowed for the selected leave type.`
+          );
+        }
       }
 
+      setShowPicker(false);
       return;
     }
 
     if (selectedDate) {
+      if (pickerMode === "end" && formData.startDate) {
+        const maximumDate = getMaximumEndDate(formData.startDate);
+
+        if (maximumDate && selectedDate > maximumDate) {
+          setDateWarning(
+            `Maximum ${getLeaveLimit()} days allowed. Please select a date within the allowed range.`
+          );
+          return;
+        }
+
+        if (selectedDate < parseDate(formData.startDate)) {
+          setDateWarning("End date cannot be before start date.");
+          return;
+        }
+      }
+
+      setDateWarning("");
       setTempDate(selectedDate);
     }
   };
@@ -257,9 +304,38 @@ const NewLeaveApplication: React.FC<NewLeaveApplicationProps> = ({
 
   const cancelDatePicker = () => {
     setShowPicker(false);
+    setDateWarning("");
   };
 
   const handleInputChange = (field: string, value: string) => {
+    if (field === "leaveType") {
+      let updatedEndDate = formData.endDate;
+
+      if (formData.startDate && formData.endDate) {
+        const maximumEnd = formatDate(
+          getMaximumEndDate(formData.startDate, value)!
+        );
+
+        if (formData.endDate > maximumEnd) {
+          updatedEndDate = "";
+        }
+      }
+
+      setFormData((prev) => ({
+        ...prev,
+        leaveType: value,
+        endDate: updatedEndDate,
+      }));
+
+      setErrors((prev) => ({
+        ...prev,
+        endDate: "",
+      }));
+
+      setDateWarning("");
+      return;
+    }
+
     setFormData((prev) => ({
       ...prev,
       [field]: value,
@@ -284,6 +360,11 @@ const NewLeaveApplication: React.FC<NewLeaveApplicationProps> = ({
 
     const tomorrowString = formatDate(getTomorrow());
 
+    if (!formData.leaveType) {
+      Alert.alert("Select Leave Type", "Please select a leave type.");
+      return false;
+    }
+
     if (!formData.startDate) {
       newErrors.startDate = "Start date is required";
       valid = false;
@@ -299,14 +380,15 @@ const NewLeaveApplication: React.FC<NewLeaveApplicationProps> = ({
 
     if (formData.startDate && formData.endDate) {
       const maximumEnd = formatDate(
-        addOneMonth(parseDate(formData.startDate))
+        getMaximumEndDate(formData.startDate)!
       );
 
       if (formData.endDate < formData.startDate) {
         newErrors.endDate = "End date cannot be before start date";
         valid = false;
       } else if (formData.endDate > maximumEnd) {
-        newErrors.endDate = "Leave duration cannot exceed one month";
+        newErrors.endDate =
+          `Maximum ${getLeaveLimit()} days allowed for this leave type`;
         valid = false;
       }
     }
@@ -375,7 +457,6 @@ const NewLeaveApplication: React.FC<NewLeaveApplicationProps> = ({
 
       const data = await response.json().catch(() => ({}));
 
-      // Backend duplicate leave response
       if (
         response.status === 409 ||
         data.code === "DUPLICATE_LEAVE"
@@ -404,7 +485,7 @@ const NewLeaveApplication: React.FC<NewLeaveApplicationProps> = ({
       setFormData({
         startDate: "",
         endDate: "",
-        leaveType: "CL-CasualLeave",
+        leaveType: "",
         reason: "",
         attachment: null,
       });
@@ -414,6 +495,8 @@ const NewLeaveApplication: React.FC<NewLeaveApplicationProps> = ({
         endDate: "",
         reason: "",
       });
+
+      setDateWarning("");
     } catch (error) {
       console.error("Submit error:", error);
 
@@ -447,8 +530,10 @@ const NewLeaveApplication: React.FC<NewLeaveApplicationProps> = ({
         shadowColor: "#000",
         shadowOpacity: 0.1,
         width: "100%",
+        backgroundColor: "#FFFFFF",
       }}
       showsVerticalScrollIndicator={false}
+      keyboardShouldPersistTaps="handled"
     >
       <Text
         style={{
@@ -460,6 +545,73 @@ const NewLeaveApplication: React.FC<NewLeaveApplicationProps> = ({
       >
         New Leave Application
       </Text>
+
+      {/* Leave Type - Select First */}
+      <View style={{ marginBottom: 20 }}>
+        <Text
+          style={{
+            fontWeight: "600",
+            color: "#334155",
+            marginBottom: 8,
+            fontSize: 16,
+          }}
+        >
+          Select Leave Type
+        </Text>
+
+        <View style={{ flexDirection: "row", flexWrap: "wrap", gap: 12 }}>
+          {leaveTypes.map(({ key, label, limit }) => (
+            <TouchableOpacity
+              key={key}
+              onPress={() => handleInputChange("leaveType", key)}
+              activeOpacity={0.7}
+              style={{
+                backgroundColor:
+                  formData.leaveType === key ? "#6B46FF" : "#E0E7FF",
+                paddingVertical: 10,
+                paddingHorizontal: 18,
+                borderRadius: 24,
+                borderWidth: 1,
+                borderColor:
+                  formData.leaveType === key ? "#6B46FF" : "#CBD5E1",
+              }}
+            >
+              <Text
+                style={{
+                  color: formData.leaveType === key ? "#FFFFFF" : "#1E293B",
+                  fontWeight: "600",
+                  fontSize: 15,
+                }}
+              >
+                {label} ({limit} days)
+              </Text>
+            </TouchableOpacity>
+          ))}
+        </View>
+
+        {formData.leaveType ? (
+          <Text
+            style={{
+              color: "#6B46FF",
+              fontSize: 13,
+              marginTop: 10,
+              fontWeight: "600",
+            }}
+          >
+            Maximum {getLeaveLimit()} consecutive calendar days allowed.
+          </Text>
+        ) : (
+          <Text
+            style={{
+              color: "#64748B",
+              fontSize: 13,
+              marginTop: 8,
+            }}
+          >
+            Select a leave type first to enable date selection.
+          </Text>
+        )}
+      </View>
 
       {/* Date Selection */}
       <View style={{ marginBottom: 20 }}>
@@ -487,7 +639,8 @@ const NewLeaveApplication: React.FC<NewLeaveApplicationProps> = ({
               borderRadius: 12,
               paddingVertical: 12,
               paddingHorizontal: 12,
-              backgroundColor: "#F1F5F9",
+              backgroundColor: formData.leaveType ? "#F1F5F9" : "#E5E7EB",
+              opacity: formData.leaveType ? 1 : 0.6,
             }}
           >
             <Calendar size={20} color="#64748B" />
@@ -519,7 +672,8 @@ const NewLeaveApplication: React.FC<NewLeaveApplicationProps> = ({
               borderRadius: 12,
               paddingVertical: 12,
               paddingHorizontal: 12,
-              backgroundColor: "#F1F5F9",
+              backgroundColor: formData.leaveType ? "#F1F5F9" : "#E5E7EB",
+              opacity: formData.leaveType ? 1 : 0.6,
             }}
           >
             <Calendar size={20} color="#64748B" />
@@ -551,46 +705,47 @@ const NewLeaveApplication: React.FC<NewLeaveApplicationProps> = ({
             {errors.endDate}
           </Text>
         ) : null}
-      </View>
 
-      {/* Leave Type */}
-      <View style={{ marginBottom: 20 }}>
-        <Text
-          style={{
-            fontWeight: "600",
-            color: "#334155",
-            marginBottom: 8,
-            fontSize: 16,
-          }}
-        >
-          Leave Type
-        </Text>
-
-        <View style={{ flexDirection: "row", flexWrap: "wrap", gap: 12 }}>
-          {leaveTypes.map(({ key, label }) => (
-            <TouchableOpacity
-              key={key}
-              onPress={() => handleInputChange("leaveType", key)}
+        {dateWarning ? (
+          <View
+            style={{
+              backgroundColor: "#FFF7ED",
+              borderColor: "#FDBA74",
+              borderWidth: 1,
+              borderRadius: 10,
+              padding: 10,
+              marginTop: 10,
+            }}
+          >
+            <Text
               style={{
-                backgroundColor:
-                  formData.leaveType === key ? "#3B82F6" : "#E0E7FF",
-                paddingVertical: 10,
-                paddingHorizontal: 18,
-                borderRadius: 24,
+                color: "#C2410C",
+                fontSize: 13,
+                fontWeight: "600",
               }}
             >
-              <Text
-                style={{
-                  color: formData.leaveType === key ? "#fff" : "#1E293B",
-                  fontWeight: "600",
-                  fontSize: 15,
-                }}
-              >
-                {label}
-              </Text>
-            </TouchableOpacity>
-          ))}
-        </View>
+              {dateWarning}
+            </Text>
+          </View>
+        ) : null}
+
+        {formData.startDate && formData.leaveType ? (
+          <Text
+            style={{
+              color: "#6B46FF",
+              fontSize: 13,
+              marginTop: 8,
+              fontWeight: "600",
+            }}
+          >
+            Allowed date range: {displayDate(formData.startDate)} to{" "}
+            {displayDate(
+              formatDate(
+                getMaximumEndDate(formData.startDate)!
+              )
+            )}
+          </Text>
+        ) : null}
       </View>
 
       {/* Reason */}
@@ -748,11 +903,11 @@ const NewLeaveApplication: React.FC<NewLeaveApplicationProps> = ({
         onPress={handleSubmit}
         disabled={loading}
         style={{
-          backgroundColor: loading ? "#93C5FD" : "#3B82F6",
+          backgroundColor: loading ? "#A78BFA" : "#6B46FF",
           borderRadius: 16,
           paddingVertical: 16,
           alignItems: "center",
-          shadowColor: "#2563EB",
+          shadowColor: "#6B46FF",
           shadowOpacity: 0.4,
           shadowRadius: 8,
           elevation: 6,
@@ -761,7 +916,7 @@ const NewLeaveApplication: React.FC<NewLeaveApplicationProps> = ({
       >
         <Text
           style={{
-            color: "#fff",
+            color: "#FFFFFF",
             fontWeight: "700",
             fontSize: 18,
           }}
@@ -776,13 +931,14 @@ const NewLeaveApplication: React.FC<NewLeaveApplicationProps> = ({
           visible={showPicker}
           transparent
           animationType="slide"
+          statusBarTranslucent={false}
           onRequestClose={cancelDatePicker}
         >
           <View
             style={{
               flex: 1,
               justifyContent: "flex-end",
-              backgroundColor: "rgba(0,0,0,0.35)",
+              backgroundColor: "rgba(0,0,0,0.25)",
             }}
           >
             <View
@@ -822,7 +978,7 @@ const NewLeaveApplication: React.FC<NewLeaveApplicationProps> = ({
                 <TouchableOpacity onPress={confirmIOSDate}>
                   <Text
                     style={{
-                      color: "#2563EB",
+                      color: "#6B46FF",
                       fontSize: 16,
                       fontWeight: "700",
                     }}
@@ -832,7 +988,6 @@ const NewLeaveApplication: React.FC<NewLeaveApplicationProps> = ({
                 </TouchableOpacity>
               </View>
 
-              {/* Selected date preview */}
               <Text
                 style={{
                   textAlign: "center",
@@ -844,6 +999,20 @@ const NewLeaveApplication: React.FC<NewLeaveApplicationProps> = ({
               >
                 {displayDate(formatDate(tempDate))}
               </Text>
+
+              {dateWarning ? (
+                <Text
+                  style={{
+                    color: "#C2410C",
+                    textAlign: "center",
+                    fontSize: 13,
+                    marginBottom: 8,
+                    fontWeight: "600",
+                  }}
+                >
+                  {dateWarning}
+                </Text>
+              ) : null}
 
               <DateTimePicker
                 value={tempDate}

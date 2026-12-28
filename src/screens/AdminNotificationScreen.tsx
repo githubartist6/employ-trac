@@ -1,30 +1,40 @@
+
 import React, { useEffect, useState } from "react";
 import {
   View,
   Text,
   FlatList,
   TouchableOpacity,
+  Pressable,
   ActivityIndicator,
   Alert,
   RefreshControl,
-  StyleSheet,
   StatusBar,
+  Modal,
+  ScrollView,
+  useWindowDimensions,
 } from "react-native";
+
 import { SafeAreaView } from "react-native-safe-area-context";
 import { useNavigation } from "@react-navigation/native";
 import { NativeStackNavigationProp } from "@react-navigation/native-stack";
 import { RootStackParamList } from "../navigation/AppNavigator";
+
 import AsyncStorage from "@react-native-async-storage/async-storage";
+
 import {
   Bell,
+  CheckCircle,
+  XCircle,
   Clock,
   ArrowLeft,
-  ChevronRight,
-  UserCheck,
-  Calendar,
-  DollarSign,
-  FileText,
-  IndianRupee,
+  Trash2,
+  X,
+  CalendarDays,
+  CheckCircle2,
+  Circle,
+  Eye,
+  Info,
 } from "lucide-react-native";
 
 interface Notification {
@@ -35,41 +45,109 @@ interface Notification {
   isRead: boolean;
   createdAt: string;
   metadata?: any;
-  userId?: {
-    name: string;
-    email: string;
-  };
 }
 
+const HIDDEN_NOTIFICATIONS_KEY = "user_hidden_notifications";
+
 const timeAgo = (isoDate: string) => {
-  const diff = Math.floor((Date.now() - new Date(isoDate).getTime()) / 1000);
-  if (diff < 60) return `${diff}s`;
-  if (diff < 3600) return `${Math.floor(diff / 60)}m`;
-  if (diff < 86400) return `${Math.floor(diff / 3600)}h`;
-  return `${Math.floor(diff / 86400)}d`;
+  const date = new Date(isoDate);
+
+  if (isNaN(date.getTime())) return "Recently";
+
+  const diff = Math.floor((Date.now() - date.getTime()) / 1000);
+
+  if (diff < 60) return `${diff}s ago`;
+  if (diff < 3600) return `${Math.floor(diff / 60)}m ago`;
+  if (diff < 86400) return `${Math.floor(diff / 3600)}h ago`;
+
+  return `${Math.floor(diff / 86400)}d ago`;
 };
 
-const AdminNotificationScreen = () => {
+const formatDate = (isoDate: string) => {
+  const date = new Date(isoDate);
+
+  if (isNaN(date.getTime())) return "Not available";
+
+  return date.toLocaleString("en-IN", {
+    day: "2-digit",
+    month: "short",
+    year: "numeric",
+    hour: "2-digit",
+    minute: "2-digit",
+  });
+};
+
+const formatLabel = (value: string) => {
+  return value
+    .replace(/([A-Z])/g, " $1")
+    .replace(/_/g, " ")
+    .replace(/\b\w/g, char => char.toUpperCase());
+};
+
+const formatMetadataValue = (value: any): string => {
+  if (value === null || value === undefined) return "N/A";
+  if (typeof value === "boolean") return value ? "Yes" : "No";
+  if (typeof value === "object") return JSON.stringify(value);
+
+  return String(value);
+};
+
+const NotificationScreen = () => {
   const navigation =
     useNavigation<NativeStackNavigationProp<RootStackParamList>>();
+
+  const { height, width } = useWindowDimensions();
+
   const [notifications, setNotifications] = useState<Notification[]>([]);
   const [loading, setLoading] = useState(true);
   const [refreshing, setRefreshing] = useState(false);
+  const [hiddenNotifications, setHiddenNotifications] = useState<string[]>([]);
+  const [selectedNotification, setSelectedNotification] =
+    useState<Notification | null>(null);
 
   useEffect(() => {
     fetchNotifications();
   }, []);
 
+  // Load hidden notification IDs
+  const loadHiddenNotifications = async (): Promise<string[]> => {
+    try {
+      const saved = await AsyncStorage.getItem(HIDDEN_NOTIFICATIONS_KEY);
+
+      if (saved) {
+        const parsed = JSON.parse(saved);
+
+        if (Array.isArray(parsed)) {
+          setHiddenNotifications(parsed);
+          return parsed;
+        }
+      }
+
+      return [];
+    } catch (error) {
+      console.log("Error loading hidden notifications:", error);
+      return [];
+    }
+  };
+
+  // Fetch employee notifications
   const fetchNotifications = async (isRefreshing = false) => {
     try {
       if (isRefreshing) setRefreshing(true);
+
       const token = await AsyncStorage.getItem("token");
-      if (!token) {
-        Alert.alert("Error", "Authentication required. Please login again.");
+      const userId = await AsyncStorage.getItem("userId");
+
+      if (!token || !userId) {
+        Alert.alert(
+          "Error",
+          "Authentication required. Please login again."
+        );
         return;
       }
+
       const response = await fetch(
-        `https://employ-trac.onrender.com/notifications/admin`,
+        `https://employ-trac.onrender.com/notifications/user/${userId}`,
         {
           method: "GET",
           headers: {
@@ -78,30 +156,37 @@ const AdminNotificationScreen = () => {
           },
         }
       );
+
       if (!response.ok) {
-        const errorData = await response.json().catch(() => ({}));
-        throw new Error(
-          errorData.message || `HTTP ${response.status}: ${response.statusText}`
-        );
+        throw new Error("Failed to fetch notifications");
       }
+
       const data = await response.json();
-      setNotifications(data.notifications || []);
-    } catch (error) {
-      Alert.alert(
-        "Error",
-        (error as Error).message || "Failed to load notifications"
+
+      const hiddenIds = await loadHiddenNotifications();
+
+      const allNotifications: Notification[] =
+        data.notifications || [];
+
+      setNotifications(
+        allNotifications.filter(item => !hiddenIds.includes(item._id))
       );
+    } catch (error) {
+      Alert.alert("Error", "Failed to load notifications");
     } finally {
       if (isRefreshing) setRefreshing(false);
       else setLoading(false);
     }
   };
 
+  // Mark notification as read
   const markAsRead = async (notificationId: string) => {
     try {
       const token = await AsyncStorage.getItem("token");
+
       if (!token) return;
-      await fetch(
+
+      const response = await fetch(
         `https://employ-trac.onrender.com/notifications/${notificationId}/read`,
         {
           method: "PUT",
@@ -111,354 +196,582 @@ const AdminNotificationScreen = () => {
           },
         }
       );
-      setNotifications((prev) =>
-        prev.map((n) => (n._id === notificationId ? { ...n, isRead: true } : n))
+
+      if (!response.ok) {
+        throw new Error("Failed to mark notification as read");
+      }
+
+      setNotifications(prev =>
+        prev.map(n =>
+          n._id === notificationId ? { ...n, isRead: true } : n
+        )
       );
-    } catch (error) {}
-  };
 
-  const getNotificationColor = (type: string, metadata?: any) => {
-    switch (type) {
-      case "attendance":
-        return "#16A34A"; // Green for attendance
-      case "leave_approval":
-        return "#F59E0B"; // Yellow for leave
-      case "reimburse_approval":
-        return "#3B82F6"; // Blue for reimbursement
-      case "general":
-        return "#8B5CF6"; // Purple for daily report
-      default:
-        return "#0EA5E9";
+      setSelectedNotification(prev =>
+        prev?._id === notificationId
+          ? { ...prev, isRead: true }
+          : prev
+      );
+    } catch (error) {
+      console.log("Mark as read error:", error);
     }
   };
 
-  const getNotificationIcon = (type: string, metadata?: any) => {
-    const color = getNotificationColor(type, metadata);
-    switch (type) {
-      case "attendance":
-        return <UserCheck size={20} color={color} />;
-      case "leave_approval":
-        return <Calendar size={20} color={color} />;
-      case "reimburse_approval":
-        return <IndianRupee size={20} color={color} />;
-      case "general":
-        return <FileText size={20} color={color} />;
-      default:
-        return <Bell size={20} color={color} />;
+  // Open notification details
+  const openNotification = (item: Notification) => {
+    setSelectedNotification({
+      ...item,
+      isRead: true,
+    });
+
+    if (!item.isRead) {
+      setNotifications(prev =>
+        prev.map(n =>
+          n._id === item._id ? { ...n, isRead: true } : n
+        )
+      );
+
+      markAsRead(item._id);
     }
   };
 
-  const unreadCount = notifications.filter((n) => !n.isRead).length;
+  // Hide notification from employee app
+  const hideNotification = (notificationId: string) => {
+    Alert.alert(
+      "Delete Notification",
+      "This notification will be hidden from your app. It will remain saved in the database.",
+      [
+        { text: "Cancel", style: "cancel" },
+        {
+          text: "Delete",
+          style: "destructive",
+          onPress: async () => {
+            try {
+              const updatedHiddenIds = [
+                ...new Set([...hiddenNotifications, notificationId]),
+              ];
 
-  const renderNotification = ({ item }: { item: Notification }) => {
-    const borderColor = getNotificationColor(item.type, item.metadata);
-    return (
-      <TouchableOpacity
-        activeOpacity={0.85}
-        onPress={() => {
-          if (!item.isRead) {
-            markAsRead(item._id);
-          }
-        }}
-        style={[styles.card, !item.isRead && styles.unreadCard]}
-      >
-        <View style={[styles.leftBar, { backgroundColor: borderColor }]} />
-        <View style={styles.cardContent}>
-          <View style={styles.iconWrap}>
-            {getNotificationIcon(item.type, item.metadata)}
-          </View>
-          <View style={styles.textWrap}>
-            <Text
-              style={[styles.title, !item.isRead && styles.titleUnread]}
-              numberOfLines={1}
-            >
-              {item.title}
-            </Text>
-            <Text style={styles.message} numberOfLines={2}>
-              {item.message}
-            </Text>
-            {item.userId && item.userId.name && (
-              <Text style={styles.employeeName}>
-                Employee: {item.userId.name}
-              </Text>
-            )}
-            <View style={styles.footerRow}>
-              <View style={styles.timeRow}>
-                <Clock size={14} color="#6B7280" />
-                <Text style={styles.timeText}>{timeAgo(item.createdAt)}</Text>
-              </View>
-              {!item.isRead && <View style={styles.unreadDot} />}
-            </View>
-          </View>
-          <ChevronRight size={20} color="#9CA3AF" />
-        </View>
-      </TouchableOpacity>
+              await AsyncStorage.setItem(
+                HIDDEN_NOTIFICATIONS_KEY,
+                JSON.stringify(updatedHiddenIds)
+              );
+
+              setHiddenNotifications(updatedHiddenIds);
+
+              setNotifications(prev =>
+                prev.filter(item => item._id !== notificationId)
+              );
+
+              setSelectedNotification(null);
+            } catch (error) {
+              Alert.alert(
+                "Error",
+                "Unable to hide notification. Please try again."
+              );
+            }
+          },
+        },
+      ]
     );
   };
 
-  const onRefresh = () => {
-    fetchNotifications(true);
+  // Notification colors
+  const getNotificationColor = (type: string, metadata?: any) => {
+    if (metadata?.status === "approved") return "#16A34A";
+    if (metadata?.status === "rejected") return "#DC2626";
+
+    return "#7B61FF";
+  };
+
+  // Notification icons
+  const getNotificationIcon = (
+    type: string,
+    metadata?: any,
+    size = 20
+  ) => {
+    const color = getNotificationColor(type, metadata);
+
+    if (metadata?.status === "approved") {
+      return <CheckCircle size={size} color={color} />;
+    }
+
+    if (metadata?.status === "rejected") {
+      return <XCircle size={size} color={color} />;
+    }
+
+    return <Bell size={size} color={color} />;
+  };
+
+  const unreadCount = notifications.filter(n => !n.isRead).length;
+
+  const metadataEntries = selectedNotification?.metadata
+    ? Object.entries(selectedNotification.metadata).filter(
+        ([, value]) =>
+          value !== null &&
+          value !== undefined &&
+          typeof value !== "function"
+      )
+    : [];
+
+  // Notification card
+  const renderNotification = ({ item }: { item: Notification }) => {
+    const borderColor = getNotificationColor(item.type, item.metadata);
+
+    return (
+      <View
+        className={`mb-3 flex-row overflow-hidden rounded-2xl border border-slate-100 ${
+          item.isRead ? "bg-white" : "bg-[#EEF0FF]"
+        }`}
+        style={{
+          elevation: 2,
+          shadowColor: "#000",
+          shadowOpacity: 0.05,
+          shadowRadius: 7,
+          shadowOffset: { width: 0, height: 3 },
+        }}
+      >
+        <View
+          style={{
+            width: 5,
+            backgroundColor: borderColor,
+          }}
+        />
+
+        <Pressable
+          className="flex-1 flex-row items-center p-3"
+          onPress={() => openNotification(item)}
+        >
+          <View className="mr-3 h-11 w-11 items-center justify-center rounded-xl bg-slate-100">
+            {getNotificationIcon(item.type, item.metadata, 22)}
+          </View>
+
+          <View className="flex-1">
+            <View className="flex-row items-center">
+              <Text
+                className={`flex-1 text-sm ${
+                  item.isRead
+                    ? "font-semibold text-slate-800"
+                    : "font-extrabold text-[#263B80]"
+                }`}
+                numberOfLines={1}
+              >
+                {item.title}
+              </Text>
+
+              {!item.isRead && (
+                <View className="ml-2 h-2 w-2 rounded-full bg-[#4F6BED]" />
+              )}
+            </View>
+
+            <Text
+              className="mt-1 text-xs leading-5 text-slate-500"
+              numberOfLines={2}
+            >
+              {item.message}
+            </Text>
+
+            <View className="mt-2 flex-row items-center">
+              <Clock size={13} color="#94A3B8" />
+
+              <Text className="ml-1.5 text-[11px] text-slate-400">
+                {timeAgo(item.createdAt)}
+              </Text>
+
+              <View
+                className={`ml-3 rounded-full px-2 py-1 ${
+                  item.isRead ? "bg-green-100" : "bg-orange-50"
+                }`}
+              >
+                <Text
+                  className={`text-[10px] font-bold ${
+                    item.isRead ? "text-green-700" : "text-orange-700"
+                  }`}
+                >
+                  {item.isRead ? "Read" : "Unread"}
+                </Text>
+              </View>
+            </View>
+          </View>
+
+          <View className="ml-2">
+            <Eye size={17} color="#94A3B8" />
+          </View>
+        </Pressable>
+
+        <TouchableOpacity
+          activeOpacity={0.7}
+          onPress={() => hideNotification(item._id)}
+          className="mr-2 h-10 w-10 self-center items-center justify-center rounded-xl bg-red-50"
+          hitSlop={{
+            top: 8,
+            bottom: 8,
+            left: 8,
+            right: 8,
+          }}
+        >
+          <Trash2 size={18} color="#DC2626" />
+        </TouchableOpacity>
+      </View>
+    );
   };
 
   if (loading) {
     return (
-      <SafeAreaView style={styles.safeCenter}>
-        <ActivityIndicator size="large" color="#0EA5E9" />
-        <Text style={styles.loadingText}>Loading notifications...</Text>
+      <SafeAreaView className="flex-1 items-center justify-center bg-white">
+        <ActivityIndicator size="large" color="#7B61FF" />
+
+        <Text className="mt-3 text-sm text-slate-500">
+          Loading notifications...
+        </Text>
       </SafeAreaView>
     );
   }
 
   return (
-    <View style={styles.container}>
-      <StatusBar barStyle="light-content" />
+    <View className="flex-1 bg-slate-50">
+      <StatusBar barStyle="light-content" backgroundColor="#7B61FF" />
 
-      {/* Header Section */}
-      <View style={styles.purpleHeader}>
+      {/* Header */}
+      <View className="rounded-b-[30px] bg-[#7B61FF] px-5 pb-9">
         <SafeAreaView edges={["top"]}>
-          <View style={styles.headerTopRow}>
-            <TouchableOpacity onPress={() => navigation.goBack()}>
-              <ArrowLeft size={24} color="#fff" />
+          <View className="mt-2 flex-row items-center justify-between">
+            <TouchableOpacity
+              onPress={() => navigation.goBack()}
+              className="h-10 w-10 items-center justify-center rounded-xl bg-white/15"
+            >
+              <ArrowLeft size={23} color="#FFFFFF" />
             </TouchableOpacity>
+
             {unreadCount > 0 && (
-              <View style={styles.unreadBadge}>
-                <Text style={styles.unreadBadgeText}>{unreadCount}</Text>
+              <View className="min-w-8 items-center justify-center rounded-full bg-orange-500 px-3 py-1.5">
+                <Text className="text-xs font-bold text-white">
+                  {unreadCount}
+                </Text>
               </View>
             )}
           </View>
 
-          <View style={styles.headerContent}>
-            <View>
-              <Text style={styles.headerTitle}>Admin Notifications</Text>
-              <Text style={styles.headerSubtitle}>
-                Monitor employee activities and requests
+          <View className="mt-6 flex-row items-end justify-between">
+            <View className="flex-1">
+              <Text className="text-3xl font-extrabold text-white">
+                Notifications
               </Text>
+
+              <Text className="mt-1 text-sm text-white/80">
+                Stay updated — all your alerts in one place
+              </Text>
+
+              <View className="mt-4 flex-row items-center">
+                <View className="mr-2 rounded-full bg-white/20 px-3 py-1.5">
+                  <Text className="text-xs font-semibold text-white">
+                    {notifications.length} Total
+                  </Text>
+                </View>
+
+                <View className="rounded-full bg-white/20 px-3 py-1.5">
+                  <Text className="text-xs font-semibold text-white">
+                    {unreadCount} Unread
+                  </Text>
+                </View>
+              </View>
             </View>
-            <View style={styles.illustrationPlaceholder}>
-              <Bell size={60} color="rgba(255,255,255,0.3)" />
+
+            <View className="mb-1 ml-3 h-20 w-20 items-center justify-center rounded-3xl bg-white/15">
+              <Bell size={42} color="#FFFFFF" />
             </View>
           </View>
         </SafeAreaView>
       </View>
 
+      {/* Notification List */}
       {notifications.length === 0 ? (
-        <View style={styles.emptyWrap}>
-          <View style={styles.emptyIconCircle}>
-            <Bell size={64} color="#60A5FA" />
+        <View className="flex-1 items-center justify-center px-7">
+          <View className="mb-5 h-28 w-28 items-center justify-center rounded-3xl bg-violet-100">
+            <Bell size={52} color="#7B61FF" />
           </View>
-          <Text style={styles.emptyTitle}>No notifications yet</Text>
-          <Text style={styles.emptySubtitle}>
-            Employee activities like check-ins, leave requests, and
-            reimbursements will appear here.
+
+          <Text className="text-xl font-bold text-slate-800">
+            You're all caught up
           </Text>
+
+          <Text className="mt-2 text-center text-sm leading-6 text-slate-500">
+            No notifications yet. When something important happens,
+            you'll see it here.
+          </Text>
+
           <TouchableOpacity
-            style={styles.refreshButton}
+            className="mt-6 rounded-xl bg-[#7B61FF] px-6 py-3"
             onPress={() => fetchNotifications(true)}
           >
-            <Text style={styles.refreshButtonText}>Refresh</Text>
+            <Text className="font-semibold text-white">
+              Refresh
+            </Text>
           </TouchableOpacity>
         </View>
       ) : (
         <FlatList
           data={notifications}
-          keyExtractor={(item) => item._id}
+          keyExtractor={item => item._id}
           renderItem={renderNotification}
-          contentContainerStyle={styles.listContent}
+          contentContainerStyle={{
+            paddingHorizontal: width < 360 ? 12 : 16,
+            paddingTop: 20,
+            paddingBottom: 35,
+          }}
           refreshControl={
             <RefreshControl
               refreshing={refreshing}
-              onRefresh={onRefresh}
-              tintColor="#0EA5E9"
+              onRefresh={() => fetchNotifications(true)}
+              tintColor="#7B61FF"
+              colors={["#7B61FF"]}
             />
           }
           showsVerticalScrollIndicator={false}
         />
       )}
+
+      {/* Notification Details Bottom Sheet */}
+      <Modal
+        visible={!!selectedNotification}
+        transparent
+        animationType="slide"
+        statusBarTranslucent
+        onRequestClose={() => setSelectedNotification(null)}
+      >
+        <View className="flex-1 justify-end">
+          {/* Backdrop */}
+          <Pressable
+            className="absolute inset-0 bg-black/50"
+            onPress={() => setSelectedNotification(null)}
+          />
+
+          {selectedNotification && (
+            <View
+              className="w-full overflow-hidden rounded-t-[30px] bg-white"
+              style={{ maxHeight: height * 0.84 }}
+            >
+              {/* Sheet Header */}
+              <View className="border-b border-slate-100 px-5 pb-4 pt-3">
+                <View className="mb-4 items-center">
+                  <View className="h-1.5 w-12 rounded-full bg-slate-200" />
+                </View>
+
+                <View className="flex-row items-center justify-between">
+                  <View className="flex-1">
+                    <Text className="text-xl font-bold text-slate-900">
+                      Notification Details
+                    </Text>
+
+                    <Text className="mt-1 text-xs text-slate-400">
+                      Complete notification information
+                    </Text>
+                  </View>
+
+                  <TouchableOpacity
+                    onPress={() => setSelectedNotification(null)}
+                    className="ml-3 h-10 w-10 items-center justify-center rounded-full bg-slate-100"
+                  >
+                    <X size={20} color="#475569" />
+                  </TouchableOpacity>
+                </View>
+              </View>
+
+              <ScrollView
+                showsVerticalScrollIndicator={false}
+                contentContainerStyle={{
+                  paddingHorizontal: 20,
+                  paddingTop: 20,
+                  paddingBottom: 20,
+                }}
+              >
+                {/* Type and Read Status */}
+                <View className="mb-5 flex-row items-center justify-between">
+                  <View
+                    className="flex-row items-center rounded-full px-3 py-2"
+                    style={{
+                      backgroundColor:
+                        `${getNotificationColor(
+                          selectedNotification.type,
+                          selectedNotification.metadata
+                        )}15`,
+                    }}
+                  >
+                    {getNotificationIcon(
+                      selectedNotification.type,
+                      selectedNotification.metadata,
+                      16
+                    )}
+
+                    <Text
+                      className="ml-2 text-xs font-bold"
+                      style={{
+                        color: getNotificationColor(
+                          selectedNotification.type,
+                          selectedNotification.metadata
+                        ),
+                      }}
+                    >
+                      {formatLabel(selectedNotification.type || "general")}
+                    </Text>
+                  </View>
+
+                  <View
+                    className={`flex-row items-center rounded-full px-3 py-2 ${
+                      selectedNotification.isRead
+                        ? "bg-green-50"
+                        : "bg-orange-50"
+                    }`}
+                  >
+                    {selectedNotification.isRead ? (
+                      <CheckCircle2 size={14} color="#16A34A" />
+                    ) : (
+                      <Circle size={14} color="#F59E0B" />
+                    )}
+
+                    <Text
+                      className={`ml-1.5 text-xs font-semibold ${
+                        selectedNotification.isRead
+                          ? "text-green-700"
+                          : "text-orange-700"
+                      }`}
+                    >
+                      {selectedNotification.isRead ? "Read" : "Unread"}
+                    </Text>
+                  </View>
+                </View>
+
+                {/* Main Notification */}
+                <View className="mb-5 rounded-2xl border border-violet-100 bg-violet-50/70 p-4">
+                  <View className="mb-3 h-12 w-12 items-center justify-center rounded-xl bg-white">
+                    {getNotificationIcon(
+                      selectedNotification.type,
+                      selectedNotification.metadata,
+                      25
+                    )}
+                  </View>
+
+                  <Text className="text-lg font-bold leading-7 text-slate-900">
+                    {selectedNotification.title || "Notification"}
+                  </Text>
+
+                  <Text className="mt-3 text-sm leading-6 text-slate-600">
+                    {selectedNotification.message || "No message available."}
+                  </Text>
+                </View>
+
+                {/* Date and Time */}
+                <View className="mb-5">
+                  <Text className="mb-3 text-base font-bold text-slate-900">
+                    Date & Time
+                  </Text>
+
+                  <View className="rounded-2xl border border-slate-100 bg-white p-4">
+                    <View className="flex-row items-center">
+                      <View className="h-10 w-10 items-center justify-center rounded-xl bg-violet-50">
+                        <CalendarDays size={19} color="#7B61FF" />
+                      </View>
+
+                      <View className="ml-3 flex-1">
+                        <Text className="text-xs text-slate-400">
+                          Created At
+                        </Text>
+
+                        <Text className="mt-1 text-sm font-semibold text-slate-800">
+                          {formatDate(selectedNotification.createdAt)}
+                        </Text>
+                      </View>
+                    </View>
+
+                    <View className="mt-4 flex-row items-center border-t border-slate-100 pt-3">
+                      <Clock size={17} color="#64748B" />
+
+                      <Text className="ml-2 text-sm text-slate-600">
+                        {timeAgo(selectedNotification.createdAt)}
+                      </Text>
+                    </View>
+                  </View>
+                </View>
+
+                {/* Additional Information */}
+                {metadataEntries.length > 0 && (
+                  <View className="mb-5">
+                    <View className="mb-3 flex-row items-center">
+                      <Info size={17} color="#7B61FF" />
+
+                      <Text className="ml-2 text-base font-bold text-slate-900">
+                        Additional Information
+                      </Text>
+                    </View>
+
+                    <View className="rounded-2xl border border-slate-100 bg-white p-4">
+                      {metadataEntries.map(([key, value], index) => (
+                        <View
+                          key={key}
+                          className={`py-3 ${
+                            index !== metadataEntries.length - 1
+                              ? "border-b border-slate-100"
+                              : ""
+                          }`}
+                        >
+                          <Text className="text-xs text-slate-400">
+                            {formatLabel(key)}
+                          </Text>
+
+                          <Text className="mt-1 text-sm font-medium text-slate-700">
+                            {formatMetadataValue(value)}
+                          </Text>
+                        </View>
+                      ))}
+                    </View>
+                  </View>
+                )}
+
+                {/* Notification ID */}
+                <View className="mb-4 rounded-xl bg-slate-50 p-3">
+                  <Text className="text-[10px] font-semibold uppercase tracking-wider text-slate-400">
+                    Notification ID
+                  </Text>
+
+                  <Text className="mt-1 text-xs text-slate-500">
+                    {selectedNotification._id}
+                  </Text>
+                </View>
+              </ScrollView>
+
+              {/* Bottom Actions */}
+              <View className="flex-row border-t border-slate-100 bg-white px-5 pb-6 pt-4">
+                <TouchableOpacity
+                  activeOpacity={0.8}
+                  onPress={() =>
+                    hideNotification(selectedNotification._id)
+                  }
+                  className="mr-3 h-12 flex-1 flex-row items-center justify-center rounded-xl border border-red-100 bg-red-50"
+                >
+                  <Trash2 size={18} color="#DC2626" />
+
+                  <Text className="ml-2 text-sm font-bold text-red-600">
+                    Delete
+                  </Text>
+                </TouchableOpacity>
+
+                <TouchableOpacity
+                  activeOpacity={0.85}
+                  onPress={() => setSelectedNotification(null)}
+                  className="h-12 flex-1 flex-row items-center justify-center rounded-xl bg-[#7B61FF]"
+                >
+                  <CheckCircle2 size={18} color="#FFFFFF" />
+
+                  <Text className="ml-2 text-sm font-bold text-white">
+                    Close
+                  </Text>
+                </TouchableOpacity>
+              </View>
+            </View>
+          )}
+        </View>
+      </Modal>
     </View>
   );
 };
 
-export default AdminNotificationScreen;
-
-const styles = StyleSheet.create({
-  safeCenter: {
-    flex: 1,
-    justifyContent: "center",
-    alignItems: "center",
-    padding: 24,
-    backgroundColor: "#FFFFFF",
-  },
-  loadingText: {
-    marginTop: 12,
-    color: "#6B7280",
-    fontSize: 14,
-  },
-  container: {
-    flex: 1,
-    backgroundColor: "#F8FAFC",
-  },
-  purpleHeader: {
-    backgroundColor: "#7B61FF",
-    paddingHorizontal: 20,
-    paddingBottom: 40,
-    borderBottomLeftRadius: 30,
-    borderBottomRightRadius: 30,
-  },
-  headerTopRow: {
-    flexDirection: "row",
-    justifyContent: "space-between",
-    alignItems: "center",
-    marginTop: 10,
-  },
-  headerContent: {
-    flexDirection: "row",
-    justifyContent: "space-between",
-    alignItems: "flex-end",
-    marginTop: 20,
-  },
-  headerTitle: {
-    fontSize: 28,
-    fontWeight: "800",
-    color: "#fff",
-  },
-  headerSubtitle: {
-    fontSize: 14,
-    color: "rgba(255,255,255,0.8)",
-    marginTop: 4,
-  },
-  illustrationPlaceholder: {
-    marginBottom: -10,
-  },
-  unreadBadge: {
-    backgroundColor: "#F97316",
-    minWidth: 28,
-    height: 28,
-    borderRadius: 14,
-    justifyContent: "center",
-    alignItems: "center",
-    paddingHorizontal: 6,
-  },
-  unreadBadgeText: {
-    color: "#FFFFFF",
-    fontWeight: "700",
-  },
-  listContent: {
-    paddingHorizontal: 16,
-    paddingTop: 18,
-    paddingBottom: 28,
-  },
-  card: {
-    backgroundColor: "#FFFFFF",
-    borderRadius: 12,
-    marginBottom: 12,
-    flexDirection: "row",
-    overflow: "hidden",
-    elevation: 2,
-    shadowColor: "#000",
-    shadowOpacity: 0.06,
-    shadowRadius: 8,
-    shadowOffset: { width: 0, height: 4 },
-  },
-  unreadCard: {
-    backgroundColor: "#EFF6FF",
-  },
-  leftBar: {
-    width: 6,
-  },
-  cardContent: {
-    flex: 1,
-    flexDirection: "row",
-    alignItems: "center",
-    padding: 12,
-  },
-  iconWrap: {
-    width: 44,
-    height: 44,
-    borderRadius: 10,
-    backgroundColor: "#F1F5F9",
-    justifyContent: "center",
-    alignItems: "center",
-    marginRight: 12,
-  },
-  textWrap: {
-    flex: 1,
-    paddingRight: 8,
-  },
-  title: {
-    fontSize: 15,
-    color: "#0F172A",
-    fontWeight: "600",
-  },
-  titleUnread: {
-    color: "#042B4A",
-  },
-  message: {
-    marginTop: 6,
-    fontSize: 13,
-    color: "#475569",
-  },
-  employeeName: {
-    marginTop: 4,
-    fontSize: 12,
-    color: "#7C3AED",
-    fontWeight: "500",
-  },
-  footerRow: {
-    marginTop: 8,
-    flexDirection: "row",
-    alignItems: "center",
-    justifyContent: "space-between",
-  },
-  timeRow: {
-    flexDirection: "row",
-    alignItems: "center",
-  },
-  timeText: {
-    marginLeft: 6,
-    color: "#6B7280",
-    fontSize: 12,
-  },
-  unreadDot: {
-    width: 8,
-    height: 8,
-    backgroundColor: "#0EA5E9",
-    borderRadius: 99,
-  },
-  emptyWrap: {
-    flex: 1,
-    justifyContent: "center",
-    alignItems: "center",
-    padding: 24,
-  },
-  emptyIconCircle: {
-    backgroundColor: "#EFF6FF",
-    width: 120,
-    height: 120,
-    borderRadius: 20,
-    justifyContent: "center",
-    alignItems: "center",
-    marginBottom: 20,
-  },
-  emptyTitle: {
-    fontSize: 18,
-    fontWeight: "700",
-    color: "#0F172A",
-    marginBottom: 8,
-  },
-  emptySubtitle: {
-    color: "#6B7280",
-    textAlign: "center",
-    marginBottom: 18,
-    paddingHorizontal: 18,
-  },
-  refreshButton: {
-    backgroundColor: "#0EA5E9",
-    paddingHorizontal: 18,
-    paddingVertical: 10,
-    borderRadius: 12,
-  },
-  refreshButtonText: {
-    color: "#FFF",
-    fontWeight: "700",
-  },
-});
+export default NotificationScreen;

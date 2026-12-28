@@ -4,7 +4,6 @@ import {
   View,
   Text,
   ScrollView,
-  StyleSheet,
   TouchableOpacity,
   ActivityIndicator,
   Alert,
@@ -13,6 +12,7 @@ import {
   TextInput,
   Platform,
   KeyboardAvoidingView,
+  StatusBar,
 } from "react-native";
 
 import {
@@ -26,6 +26,9 @@ import {
   MessageCircle,
   CheckCircle,
   AlertCircle,
+  ClipboardList,
+  CalendarDays,
+  ShieldCheck,
 } from "lucide-react-native";
 
 import { useNavigation, useRoute } from "@react-navigation/native";
@@ -85,15 +88,13 @@ const TaskDetailsScreen = () => {
   const [loadingComments, setLoadingComments] = useState(false);
   const [submittingComment, setSubmittingComment] = useState(false);
 
+  // Fetch Task Details
   const fetchTaskDetail = useCallback(async () => {
     try {
       const token = await AsyncStorage.getItem("token");
 
       if (!token) {
-        Alert.alert(
-          "Session Expired",
-          "Please login again to continue."
-        );
+        Alert.alert("Session Expired", "Please login again to continue.");
         (navigation as any).navigate("EmployeeLogin");
         return;
       }
@@ -111,7 +112,7 @@ const TaskDetailsScreen = () => {
       }
 
       const result = await response.json();
-      setTask(result.data);
+      setTask(result.data || null);
     } catch (error) {
       Alert.alert(
         "Error",
@@ -121,8 +122,9 @@ const TaskDetailsScreen = () => {
       setLoading(false);
       setRefreshing(false);
     }
-  }, [taskId]);
+  }, [taskId, navigation]);
 
+  // Fetch Comments
   const fetchComments = useCallback(async () => {
     try {
       setLoadingComments(true);
@@ -130,16 +132,13 @@ const TaskDetailsScreen = () => {
       const token = await AsyncStorage.getItem("token");
       if (!token) return;
 
-      const response = await fetch(
-        `${API_URL}/tasks/${taskId}/comments`,
-        {
-          method: "GET",
-          headers: {
-            Authorization: `Bearer ${token}`,
-            "Content-Type": "application/json",
-          },
-        }
-      );
+      const response = await fetch(`${API_URL}/tasks/${taskId}/comments`, {
+        method: "GET",
+        headers: {
+          Authorization: `Bearer ${token}`,
+          "Content-Type": "application/json",
+        },
+      });
 
       if (response.ok) {
         const result = await response.json();
@@ -164,12 +163,13 @@ const TaskDetailsScreen = () => {
     fetchComments();
   }, [fetchTaskDetail, fetchComments]);
 
-  const onRefresh = () => {
+  // Refresh
+  const onRefresh = async () => {
     setRefreshing(true);
-    fetchTaskDetail();
-    fetchComments();
+    await Promise.all([fetchTaskDetail(), fetchComments()]);
   };
 
+  // Submit Comment
   const submitComment = async () => {
     if (!comment.trim() || submittingComment) return;
 
@@ -177,30 +177,29 @@ const TaskDetailsScreen = () => {
       setSubmittingComment(true);
 
       const token = await AsyncStorage.getItem("token");
+
       if (!token) {
         Alert.alert("Error", "Please login again.");
         return;
       }
 
-      const response = await fetch(
-        `${API_URL}/tasks/${taskId}/comments`,
-        {
-          method: "POST",
-          headers: {
-            Authorization: `Bearer ${token}`,
-            "Content-Type": "application/json",
-          },
-          body: JSON.stringify({
-            content: comment.trim(),
-          }),
-        }
-      );
+      const response = await fetch(`${API_URL}/tasks/${taskId}/comments`, {
+        method: "POST",
+        headers: {
+          Authorization: `Bearer ${token}`,
+          "Content-Type": "application/json",
+        },
+        body: JSON.stringify({
+          content: comment.trim(),
+        }),
+      });
 
       if (response.ok) {
         setComment("");
         await fetchComments();
       } else {
         const errorText = await response.text();
+
         Alert.alert(
           "Error",
           `Failed to submit comment: ${response.status} - ${errorText}`
@@ -213,46 +212,75 @@ const TaskDetailsScreen = () => {
     }
   };
 
+  // Status Colors
   const getStatusColor = (status: string) => {
     switch (status?.toLowerCase()) {
       case "done":
       case "completed":
-        return "#7B61FF";
-
+        return "#6B46FF";
       case "in progress":
       case "in-progress":
-        return "#3B82F6";
-
+        return "#3977D5";
       case "to do":
       case "todo":
       case "pending":
-        return "#F59E0B";
-
+        return "#C18427";
       case "cancelled":
       case "canceled":
-        return "#EF4444";
-
+        return "#D94A55";
       default:
         return "#64748B";
     }
   };
 
+  const getStatusBackground = (status: string) => {
+    switch (status?.toLowerCase()) {
+      case "done":
+      case "completed":
+        return "#F0ECFF";
+      case "in progress":
+      case "in-progress":
+        return "#EDF4FF";
+      case "to do":
+      case "todo":
+      case "pending":
+        return "#FFF7E8";
+      case "cancelled":
+      case "canceled":
+        return "#FFF0F0";
+      default:
+        return "#F1F3F6";
+    }
+  };
+
+  // Priority Colors
   const getPriorityColor = (priority: string) => {
     switch (priority?.toLowerCase()) {
       case "high":
-        return "#EF4444";
-
+        return "#D94A55";
       case "medium":
-        return "#F59E0B";
-
+        return "#C18427";
       case "low":
-        return "#3B82F6";
-
+        return "#3977D5";
       default:
         return "#64748B";
     }
   };
 
+  const getPriorityBackground = (priority: string) => {
+    switch (priority?.toLowerCase()) {
+      case "high":
+        return "#FFF0F0";
+      case "medium":
+        return "#FFF7E8";
+      case "low":
+        return "#EDF4FF";
+      default:
+        return "#F1F3F6";
+    }
+  };
+
+  // Format Date
   const formatDate = (dateString?: string | null) => {
     if (!dateString) return "Not specified";
 
@@ -267,15 +295,12 @@ const TaskDetailsScreen = () => {
     });
   };
 
-  const progress = Math.min(
-    100,
-    Math.max(0, Number(task?.progress) || 0)
-  );
+  const progress = Math.min(100, Math.max(0, Number(task?.progress) || 0));
 
   const isOverdue =
     !!task?.dueDate &&
     new Date(task.dueDate).getTime() < Date.now() &&
-    !["done", "completed", "cancelled"].includes(
+    !["done", "completed", "cancelled", "canceled"].includes(
       task.status?.toLowerCase()
     );
 
@@ -283,966 +308,620 @@ const TaskDetailsScreen = () => {
     return name?.trim()?.charAt(0)?.toUpperCase() || "?";
   };
 
-  const renderComment = (item: Comment) => (
-    <View key={item._id} style={styles.commentItem}>
-      <View style={styles.commentAvatar}>
-        <Text style={styles.commentInitial}>
-          {getInitial(item.author?.name)}
+  const statusColor = task ? getStatusColor(task.status) : "#6B46FF";
+  const priorityColor = task
+    ? getPriorityColor(task.priority)
+    : "#64748B";
+
+  const assignee = task?.assignedTo || null;
+  const assignedName =
+    assignee?.name || task?.createdBy?.name || "Unassigned";
+
+  // Header
+  const Header = () => (
+    <View className="w-full h-[66px] bg-white flex-row items-center px-4 border-b border-[#ECEAF2]">
+      <TouchableOpacity
+        onPress={() => navigation.goBack()}
+        activeOpacity={0.7}
+        className="w-10 h-10 rounded-xl bg-[#F3F0FF] items-center justify-center"
+      >
+        <ArrowLeft size={21} color="#6B46FF" />
+      </TouchableOpacity>
+
+      <View className="flex-1 min-w-0 ml-3">
+        <Text
+          numberOfLines={1}
+          className="text-[18px] font-bold text-[#25233A]"
+        >
+          Task Details
+        </Text>
+        <Text
+          numberOfLines={1}
+          className="text-[11px] text-[#9693A4] mt-0.5"
+        >
+          Task information and activity
         </Text>
       </View>
 
-      <View style={styles.commentContent}>
-        <View style={styles.commentHeader}>
-          <Text style={styles.commentAuthor}>
-            {item.author?.name || "Unknown"}
-          </Text>
+      <View className="w-10 h-10 rounded-xl bg-[#F7F5FF] items-center justify-center ml-2">
+        <ClipboardList size={19} color="#6B46FF" />
+      </View>
+    </View>
+  );
 
-          <Text style={styles.commentDate}>
-            {formatDate(item.createdAt)}
-          </Text>
-        </View>
+  // Section Heading
+  const SectionHeading = ({
+    icon,
+    title,
+    subtitle,
+  }: {
+    icon: React.ReactNode;
+    title: string;
+    subtitle: string;
+  }) => (
+    <View className="flex-row items-center mb-5 w-full">
+      <View className="w-10 h-10 rounded-xl bg-[#F0ECFF] items-center justify-center">
+        {icon}
+      </View>
 
-        <Text style={styles.commentText}>
-          {item.content}
+      <View className="flex-1 min-w-0 ml-3">
+        <Text className="text-[15px] font-bold text-[#28253D]">
+          {title}
+        </Text>
+        <Text className="text-[11px] text-[#9996A7] mt-0.5">
+          {subtitle}
         </Text>
       </View>
     </View>
   );
 
+  // Information Row
+  const InfoRow = ({
+    label,
+    value,
+    last = false,
+    valueColor,
+  }: {
+    label: string;
+    value: string;
+    last?: boolean;
+    valueColor?: string;
+  }) => (
+    <View
+      className={`w-full flex-row items-center justify-between py-4 ${
+        !last ? "border-b border-[#F0EEF5]" : ""
+      }`}
+    >
+      <Text className="text-[13px] text-[#898698] flex-shrink">
+        {label}
+      </Text>
+
+      <Text
+        numberOfLines={2}
+        className="flex-1 min-w-0 ml-3 text-right text-[13px] font-semibold"
+        style={{ color: valueColor || "#302D43" }}
+      >
+        {value}
+      </Text>
+    </View>
+  );
+
+  // Loading Screen
   if (loading) {
     return (
-      <SafeAreaView style={styles.container}>
-        <View style={styles.header}>
-          <TouchableOpacity
-            onPress={() => navigation.goBack()}
-            style={styles.backButton}
-          >
-            <ArrowLeft size={21} color="#7B61FF" />
-          </TouchableOpacity>
+      <SafeAreaView className="flex-1 bg-[#F6F5FA]" edges={["top", "left", "right"]}>
+        <StatusBar
+          barStyle="dark-content"
+          backgroundColor="#FFFFFF"
+          translucent={false}
+        />
+        <Header />
 
-          <Text style={styles.headerTitle}>Task Details</Text>
-          <View style={styles.headerRight} />
-        </View>
+        <View className="flex-1 items-center justify-center">
+          <View className="w-16 h-16 rounded-2xl bg-[#EFEBFF] items-center justify-center">
+            <ActivityIndicator size="large" color="#6B46FF" />
+          </View>
 
-        <View style={styles.loadingContainer}>
-          <ActivityIndicator size="large" color="#7B61FF" />
-          <Text style={styles.loadingText}>
-            Loading task details...
+          <Text className="mt-4 text-[#302D43] font-bold">
+            Loading task details
+          </Text>
+
+          <Text className="text-xs text-[#9996A7] mt-1">
+            Please wait a moment...
           </Text>
         </View>
       </SafeAreaView>
     );
   }
 
+  // Task Not Found
   if (!task) {
     return (
-      <SafeAreaView style={styles.container}>
-        <View style={styles.header}>
-          <TouchableOpacity
-            onPress={() => navigation.goBack()}
-            style={styles.backButton}
-          >
-            <ArrowLeft size={21} color="#7B61FF" />
-          </TouchableOpacity>
+      <SafeAreaView className="flex-1 bg-[#F6F5FA]" edges={["top", "left", "right"]}>
+        <StatusBar
+          barStyle="dark-content"
+          backgroundColor="#FFFFFF"
+          translucent={false}
+        />
+        <Header />
 
-          <Text style={styles.headerTitle}>Task Details</Text>
-          <View style={styles.headerRight} />
-        </View>
+        <View className="flex-1 items-center justify-center px-8">
+          <View className="w-20 h-20 rounded-3xl bg-[#F0ECFF] items-center justify-center">
+            <AlertCircle size={38} color="#6B46FF" />
+          </View>
 
-        <View style={styles.errorContainer}>
-          <AlertCircle size={45} color="#EF4444" />
-
-          <Text style={styles.errorTitle}>
+          <Text className="text-xl font-bold text-[#25233A] mt-5">
             Task Not Found
           </Text>
 
-          <Text style={styles.errorText}>
+          <Text className="text-sm text-[#898698] text-center mt-2 leading-6">
             Unable to find this task. Please try again.
           </Text>
 
           <TouchableOpacity
-            style={styles.retryButton}
+            className="bg-[#6B46FF] px-7 py-3.5 rounded-xl mt-6"
             onPress={fetchTaskDetail}
+            activeOpacity={0.85}
           >
-            <Text style={styles.retryButtonText}>Try Again</Text>
+            <Text className="text-white font-bold">Try Again</Text>
           </TouchableOpacity>
         </View>
       </SafeAreaView>
     );
   }
 
-  const statusColor = getStatusColor(task.status);
-  const priorityColor = getPriorityColor(task.priority);
-
-  const assignee = task.assignedTo || null;
-  const assignedName =
-    assignee?.name || task.createdBy?.name || "Unassigned";
-
   return (
-    <SafeAreaView style={styles.container}>
-      <View style={styles.header}>
-        <TouchableOpacity
-          onPress={() => navigation.goBack()}
-          style={styles.backButton}
-          activeOpacity={0.7}
-        >
-          <ArrowLeft size={21} color="#7B61FF" />
-        </TouchableOpacity>
+    <SafeAreaView
+      className="flex-1 bg-[#F6F5FA]"
+      edges={["top", "left", "right"]}
+    >
+      <StatusBar
+        barStyle="dark-content"
+        backgroundColor="#FFFFFF"
+        translucent={false}
+      />
 
-        <Text style={styles.headerTitle}>Task Details</Text>
-
-        <View style={styles.headerRight}>
-          <ClipboardIcon />
-        </View>
-      </View>
+      <Header />
 
       <KeyboardAvoidingView
-        style={styles.keyboardContainer}
+        className="flex-1"
         behavior={Platform.OS === "ios" ? "padding" : undefined}
         keyboardVerticalOffset={Platform.OS === "ios" ? 10 : 0}
       >
         <ScrollView
+          className="flex-1 w-full"
           showsVerticalScrollIndicator={false}
-          contentContainerStyle={styles.scrollContent}
+          contentContainerStyle={{
+            paddingHorizontal: 16,
+            paddingTop: 17,
+            paddingBottom: 35,
+            width: "100%",
+          }}
           refreshControl={
             <RefreshControl
               refreshing={refreshing}
               onRefresh={onRefresh}
-              tintColor="#7B61FF"
-              colors={["#7B61FF", "#3B82F6"]}
+              tintColor="#6B46FF"
+              colors={["#6B46FF", "#3977D5"]}
             />
           }
           keyboardShouldPersistTaps="handled"
         >
-          {/* Task Heading */}
-          <View style={styles.taskHeading}>
-            <View style={styles.taskTitleContainer}>
-              <View style={styles.taskIcon}>
-                <FileText size={23} color="#7B61FF" />
+          {/* TASK HERO */}
+          <View className="w-full rounded-[24px] overflow-hidden bg-[#5940D9] mb-4">
+            <View className="p-5">
+              <View className="w-full flex-row items-center justify-between">
+                <View className="flex-row items-center flex-1 min-w-0 mr-2">
+                  <View className="w-11 h-11 rounded-xl bg-[#725CE0] items-center justify-center">
+                    <ClipboardList size={23} color="#FFFFFF" />
+                  </View>
+
+                  <View className="ml-3 flex-1 min-w-0">
+                    <Text className="text-white/70 text-[10px] font-bold tracking-[1.5px]">
+                      WORK ITEM
+                    </Text>
+                    <Text className="text-white text-xs font-semibold mt-1">
+                      #{task._id.slice(-6).toUpperCase()}
+                    </Text>
+                  </View>
+                </View>
+
+                <View
+                  className="flex-row items-center rounded-full px-3 py-2 flex-shrink"
+                  style={{
+                    backgroundColor: getStatusBackground(task.status),
+                    maxWidth: "55%",
+                  }}
+                >
+                  <View
+                    className="w-1.5 h-1.5 rounded-full mr-2"
+                    style={{ backgroundColor: statusColor }}
+                  />
+                  <Text
+                    numberOfLines={1}
+                    className="text-[11px] font-bold flex-shrink"
+                    style={{ color: statusColor }}
+                  >
+                    {task.status}
+                  </Text>
+                </View>
               </View>
 
-              <View style={styles.taskTitleContent}>
-                <Text style={styles.taskTitle}>
-                  {task.title}
-                </Text>
+              <Text className="text-white text-[23px] font-extrabold leading-8 mt-7">
+                {task.title}
+              </Text>
 
-                <Text style={styles.createdText}>
+              <View className="flex-row items-center mt-4">
+                <CalendarDays size={15} color="#E4DEFF" />
+                <Text className="text-white/85 text-xs ml-2">
                   Created on {formatDate(task.createdAt)}
                 </Text>
               </View>
             </View>
 
-            <View
-              style={[
-                styles.statusPill,
-                {
-                  backgroundColor: `${statusColor}18`,
-                },
-              ]}
-            >
-              <View
-                style={[
-                  styles.statusDot,
-                  { backgroundColor: statusColor },
-                ]}
-              />
+            <View className="bg-[#4930BF] px-5 py-4 flex-row items-center justify-between">
+              <View className="flex-1 min-w-0 mr-2">
+                <Text className="text-white/65 text-[11px] font-medium">
+                  Task Priority
+                </Text>
+                <Text className="text-white text-base font-bold mt-1">
+                  {task.priority || "Not specified"}
+                </Text>
+              </View>
 
-              <Text
-                style={[
-                  styles.statusText,
-                  { color: statusColor },
-                ]}
+              <View
+                className="flex-row items-center px-3 py-2 rounded-xl flex-shrink"
+                style={{
+                  backgroundColor: getPriorityBackground(task.priority),
+                }}
               >
-                {task.status}
-              </Text>
+                <Flag size={15} color={priorityColor} />
+                <Text
+                  className="text-xs font-bold ml-2"
+                  style={{ color: priorityColor }}
+                >
+                  {task.priority || "Normal"}
+                </Text>
+              </View>
             </View>
           </View>
 
-          {/* Description Card */}
-          <View style={styles.card}>
-            <View style={styles.sectionHeader}>
-              <View style={styles.sectionIcon}>
-                <FileText size={18} color="#7B61FF" />
-              </View>
+          {/* TASK OVERVIEW */}
+          <View className="w-full bg-white rounded-[22px] p-5 mb-4 border border-[#ECEAF2]">
+            <SectionHeading
+              icon={<FileText size={19} color="#6B46FF" />}
+              title="Task Overview"
+              subtitle="Description and important information"
+            />
 
-              <Text style={styles.sectionTitle}>
-                Task Description
-              </Text>
-            </View>
-
-            <Text style={styles.descriptionText}>
+            <Text className="text-[13px] text-[#575468] leading-[23px]">
               {task.description || "No description provided."}
             </Text>
 
-            <View style={styles.divider} />
+            <View className="h-px bg-[#F0EEF5] my-5" />
 
-            {/* Priority */}
-            <View style={styles.infoRow}>
-              <View style={styles.infoItem}>
-                <View style={styles.infoIcon}>
+            <View className="w-full flex-row">
+              <View className="flex-1 min-w-0 mr-2 bg-[#FAF9FC] border border-[#F0EEF5] rounded-2xl p-3.5">
+                <View className="w-9 h-9 rounded-xl bg-[#F0ECFF] items-center justify-center">
                   <Flag size={17} color={priorityColor} />
                 </View>
 
-                <View>
-                  <Text style={styles.metaLabel}>Priority</Text>
+                <Text className="text-[11px] text-[#9693A4] mt-3">
+                  Priority
+                </Text>
 
-                  <Text
-                    style={[
-                      styles.infoValue,
-                      { color: priorityColor },
-                    ]}
-                  >
-                    {task.priority || "Not specified"}
-                  </Text>
-                </View>
+                <Text
+                  numberOfLines={2}
+                  className="text-sm font-bold mt-1"
+                  style={{ color: priorityColor }}
+                >
+                  {task.priority || "Not specified"}
+                </Text>
               </View>
 
-              <View style={styles.infoItem}>
-                <View style={styles.infoIcon}>
-                  <Calendar size={17} color="#3B82F6" />
+              <View className="flex-1 min-w-0 ml-2 bg-[#FAF9FC] border border-[#F0EEF5] rounded-2xl p-3.5">
+                <View className="w-9 h-9 rounded-xl bg-[#EDF3FF] items-center justify-center">
+                  <Calendar size={17} color="#3977D5" />
                 </View>
 
-                <View style={{ flex: 1 }}>
-                  <Text style={styles.metaLabel}>Due Date</Text>
+                <Text className="text-[11px] text-[#9693A4] mt-3">
+                  Due Date
+                </Text>
 
-                  <Text
-                    style={[
-                      styles.infoValue,
-                      isOverdue && { color: "#EF4444" },
-                    ]}
-                  >
-                    {formatDate(task.dueDate)}
-                  </Text>
-                </View>
+                <Text
+                  numberOfLines={2}
+                  className="text-sm font-bold mt-1"
+                  style={{
+                    color: isOverdue ? "#D94A55" : "#302D43",
+                  }}
+                >
+                  {formatDate(task.dueDate)}
+                </Text>
               </View>
             </View>
 
             {isOverdue && (
-              <View style={styles.overdueBox}>
-                <AlertCircle size={16} color="#EF4444" />
-
-                <Text style={styles.overdueText}>
+              <View className="flex-row items-center bg-[#FFF1F1] border border-[#FBE0E0] rounded-xl p-3 mt-4">
+                <AlertCircle size={17} color="#D94A55" />
+                <Text className="flex-1 text-[#C94A55] text-xs font-semibold ml-2">
                   This task is overdue.
                 </Text>
               </View>
             )}
           </View>
 
-          {/* Assigned Employee */}
-          <View style={styles.card}>
-            <View style={styles.sectionHeader}>
-              <View style={styles.sectionIcon}>
-                <User size={18} color="#7B61FF" />
-              </View>
+          {/* TASK INFORMATION */}
+          <View className="w-full bg-white rounded-[22px] p-5 mb-4 border border-[#ECEAF2]">
+            <SectionHeading
+              icon={<CalendarDays size={19} color="#6B46FF" />}
+              title="Task Information"
+              subtitle="Schedule and task details"
+            />
 
-              <Text style={styles.sectionTitle}>
-                Assigned Employee
-              </Text>
-            </View>
+            <InfoRow
+              label="Created On"
+              value={formatDate(task.createdAt)}
+            />
 
-            <View style={styles.assigneeRow}>
-              <View style={styles.avatar}>
+            <InfoRow
+              label="Due Date"
+              value={formatDate(task.dueDate)}
+              valueColor={isOverdue ? "#D94A55" : undefined}
+            />
+
+            <InfoRow
+              label="Priority"
+              value={task.priority || "Not specified"}
+              valueColor={priorityColor}
+            />
+
+            <InfoRow
+              label="Difficulty"
+              value={task.difficulty || "Not specified"}
+            />
+
+            <InfoRow
+              label="Current Status"
+              value={task.status}
+              valueColor={statusColor}
+              last
+            />
+          </View>
+
+          {/* ASSIGNED EMPLOYEE */}
+          <View className="w-full bg-white rounded-[22px] p-5 mb-4 border border-[#ECEAF2]">
+            <SectionHeading
+              icon={<User size={19} color="#6B46FF" />}
+              title="Assigned Employee"
+              subtitle="Person responsible for this task"
+            />
+
+            <View className="w-full flex-row items-center bg-[#FAF9FC] rounded-2xl border border-[#F0EEF5] p-3">
+              <View className="w-[54px] h-[54px] rounded-2xl bg-[#EDE9FE] items-center justify-center overflow-hidden">
                 {assignee?.avatarUrl ? (
                   <Image
                     source={{ uri: assignee.avatarUrl }}
-                    style={styles.avatarImage}
+                    className="w-full h-full"
+                    resizeMode="cover"
                   />
                 ) : (
-                  <Text style={styles.avatarInitial}>
+                  <Text className="text-xl font-extrabold text-[#6B46FF]">
                     {getInitial(assignedName)}
                   </Text>
                 )}
               </View>
 
-              <View style={styles.assigneeText}>
-                <Text style={styles.assigneeName}>
+              <View className="flex-1 min-w-0 ml-3">
+                <Text
+                  numberOfLines={1}
+                  className="text-[14px] font-bold text-[#28253D]"
+                >
                   {assignedName}
                 </Text>
 
-                <Text style={styles.assigneeRole}>
+                <Text
+                  numberOfLines={1}
+                  className="text-xs text-[#9693A4] mt-1"
+                >
                   {assignee?.position ||
                     assignee?.role ||
                     task.createdBy?.position ||
                     "Employee"}
                 </Text>
-              </View>
 
-              <View style={styles.assignedBadge}>
-                <CheckCircle size={15} color="#7B61FF" />
-                <Text style={styles.assignedBadgeText}>
-                  Assigned
+                <Text className="text-[10px] text-[#6B46FF] font-semibold mt-1.5">
+                  {assignee ? "Assigned employee" : "Task creator"}
                 </Text>
               </View>
+
+              <CheckCircle size={19} color="#6B46FF" />
             </View>
           </View>
 
-          {/* Progress Card */}
-          <View style={styles.card}>
-            <View style={styles.progressHeader}>
-              <View style={styles.sectionHeader}>
-                <View style={styles.sectionIcon}>
-                  <Clock size={18} color="#3B82F6" />
-                </View>
-
-                <Text style={styles.sectionTitle}>
-                  Task Progress
-                </Text>
+          {/* TASK PROGRESS */}
+          <View className="w-full bg-white rounded-[22px] p-5 mb-4 border border-[#ECEAF2]">
+            <View className="w-full flex-row items-center mb-5">
+              <View className="flex-1 min-w-0">
+                <SectionHeading
+                  icon={<Clock size={19} color="#3977D5" />}
+                  title="Task Progress"
+                  subtitle="Overall completion"
+                />
               </View>
 
-              <Text style={styles.progressPercentage}>
+              <Text className="text-[21px] font-extrabold text-[#6B46FF] ml-2">
                 {progress}%
               </Text>
             </View>
 
-            <View style={styles.progressBarContainer}>
+            {/* Fixed Progress Bar */}
+            <View
+              className="w-full h-2.5 rounded-full bg-[#EEEAF8] overflow-hidden"
+              style={{ alignSelf: "stretch" }}
+            >
               <View
-                style={[
-                  styles.progressBar,
-                  { width: `${progress}%` },
-                ]}
+                className="h-full rounded-full bg-[#6B46FF]"
+                style={{
+                  width: `${progress}%`,
+                  maxWidth: "100%",
+                }}
               />
             </View>
 
-            <View style={styles.progressFooter}>
-              <Text style={styles.progressHint}>
-                Overall completion
+            <View className="w-full flex-row items-center justify-between mt-3">
+              <Text className="text-[11px] text-[#9693A4]">
+                Completion
               </Text>
 
-              <Text style={styles.progressHint}>
-                {progress === 100 ? "Completed" : "In progress"}
+              <Text className="text-[11px] font-bold text-[#6B46FF]">
+                {progress === 100 ? "Completed" : `${progress}% completed`}
               </Text>
             </View>
           </View>
 
-          {/* Comments Card */}
-          <View style={styles.card}>
-            <View style={styles.commentsTitleRow}>
-              <View style={styles.sectionHeader}>
-                <View style={styles.sectionIcon}>
-                  <MessageCircle size={18} color="#7B61FF" />
+          {/* COMMENTS */}
+          <View className="w-full bg-white rounded-[22px] p-5 mb-4 border border-[#ECEAF2]">
+            <View className="w-full flex-row items-center justify-between mb-5">
+              <View className="flex-row items-center flex-1 min-w-0">
+                <View className="w-10 h-10 rounded-xl bg-[#F0ECFF] items-center justify-center">
+                  <MessageCircle size={19} color="#6B46FF" />
                 </View>
 
-                <Text style={styles.sectionTitle}>
-                  Comments
-                </Text>
+                <View className="ml-3 flex-1 min-w-0">
+                  <Text className="text-[15px] font-bold text-[#28253D]">
+                    Comments
+                  </Text>
+                  <Text className="text-[11px] text-[#9693A4] mt-0.5">
+                    Task discussion
+                  </Text>
+                </View>
               </View>
 
-              <View style={styles.commentCount}>
-                <Text style={styles.commentCountText}>
+              <View className="bg-[#F0ECFF] px-3 py-1.5 rounded-lg ml-2">
+                <Text className="text-xs font-bold text-[#6B46FF]">
                   {comments.length}
                 </Text>
               </View>
             </View>
 
             {loadingComments ? (
-              <ActivityIndicator
-                size="small"
-                color="#7B61FF"
-                style={{ marginVertical: 20 }}
-              />
+              <View className="py-7 items-center">
+                <ActivityIndicator size="small" color="#6B46FF" />
+                <Text className="text-xs text-[#9693A4] mt-2">
+                  Loading comments...
+                </Text>
+              </View>
             ) : comments.length > 0 ? (
-              <View style={styles.commentsList}>
-                {comments.map(renderComment)}
+              <View className="w-full">
+                {comments.map((item) => (
+                  <View
+                    key={item._id}
+                    className="w-full flex-row items-start py-4 border-b border-[#F0EEF5]"
+                  >
+                    <View className="w-10 h-10 rounded-xl bg-[#EDE9FE] items-center justify-center">
+                      <Text className="text-[#6B46FF] font-extrabold text-base">
+                        {getInitial(item.author?.name)}
+                      </Text>
+                    </View>
+
+                    <View className="flex-1 min-w-0 ml-3">
+                      <View className="w-full flex-row items-center justify-between flex-wrap">
+                        <Text className="text-[13px] font-bold text-[#302D43]">
+                          {item.author?.name || "Unknown"}
+                        </Text>
+
+                        <Text className="text-[10px] text-[#A09DAD]">
+                          {formatDate(item.createdAt)}
+                        </Text>
+                      </View>
+
+                      <Text className="text-[13px] text-[#625F72] leading-5 mt-2">
+                        {item.content}
+                      </Text>
+                    </View>
+                  </View>
+                ))}
               </View>
             ) : (
-              <View style={styles.emptyComments}>
-                <MessageCircle size={30} color="#A78BFA" />
+              <View className="w-full items-center py-7 bg-[#FAF9FC] rounded-2xl border border-[#F0EEF5]">
+                <View className="w-12 h-12 rounded-2xl bg-[#F0ECFF] items-center justify-center">
+                  <MessageCircle size={22} color="#8B79D9" />
+                </View>
 
-                <Text style={styles.emptyCommentTitle}>
+                <Text className="text-sm font-bold text-[#302D43] mt-3">
                   No comments yet
                 </Text>
 
-                <Text style={styles.emptyCommentText}>
-                  Start a conversation about this task.
+                <Text className="text-xs text-[#9693A4] mt-1 text-center px-4">
+                  Start a discussion about this task.
                 </Text>
               </View>
             )}
 
-            <View style={styles.commentDivider} />
+            <View className="h-px bg-[#F0EEF5] my-5" />
 
-            <Text style={styles.inputLabel}>
+            <Text className="text-sm font-bold text-[#302D43] mb-3">
               Add a comment
             </Text>
 
-            <View style={styles.commentBox}>
+            <View className="w-full flex-row items-end bg-[#FAF9FC] rounded-2xl border border-[#EAE7F1] p-2">
               <TextInput
                 value={comment}
                 onChangeText={setComment}
-                placeholder="Write your comment here..."
-                placeholderTextColor="#9CA3AF"
-                style={styles.commentInput}
+                placeholder="Write your comment..."
+                placeholderTextColor="#A5A2B0"
+                className="flex-1 min-w-0 text-[13px] text-[#302D43] px-3 py-3"
+                style={{
+                  minHeight: 46,
+                  maxHeight: 110,
+                  textAlignVertical: "top",
+                }}
                 multiline
                 maxLength={1000}
-                textAlignVertical="top"
               />
 
               <TouchableOpacity
-                style={[
-                  styles.sendButton,
-                  (!comment.trim() || submittingComment) &&
-                    styles.sendButtonDisabled,
-                ]}
+                className={`w-11 h-11 rounded-xl items-center justify-center ml-2 ${
+                  !comment.trim() || submittingComment
+                    ? "bg-[#C7C1D9]"
+                    : "bg-[#6B46FF]"
+                }`}
                 onPress={submitComment}
-                disabled={
-                  submittingComment || !comment.trim()
-                }
+                disabled={submittingComment || !comment.trim()}
                 activeOpacity={0.8}
               >
                 {submittingComment ? (
-                  <ActivityIndicator
-                    size="small"
-                    color="#FFFFFF"
-                  />
+                  <ActivityIndicator size="small" color="#FFFFFF" />
                 ) : (
-                  <Send size={18} color="#FFFFFF" />
+                  <Send size={17} color="#FFFFFF" />
                 )}
               </TouchableOpacity>
             </View>
 
-            <Text style={styles.characterCount}>
+            <Text className="text-right text-[10px] text-[#A5A2B0] mt-2">
               {comment.length}/1000 characters
             </Text>
           </View>
 
-          <View style={{ height: 25 }} />
+          {/* FOOTER NOTE */}
+          <View className="w-full flex-row items-start bg-[#EFECFF] border border-[#E5DFFC] rounded-2xl p-4 mb-2">
+            <ShieldCheck size={19} color="#6B46FF" />
+
+            <View className="flex-1 min-w-0 ml-3">
+              <Text className="text-[12px] font-bold text-[#49349F]">
+                Task Information
+              </Text>
+
+              <Text className="text-[11px] text-[#6D61A7] leading-5 mt-1">
+                This screen displays the latest available task information
+                and discussion activity.
+              </Text>
+            </View>
+          </View>
         </ScrollView>
       </KeyboardAvoidingView>
     </SafeAreaView>
   );
 };
-
-const ClipboardIcon = () => (
-  <View style={styles.headerIcon}>
-    <FileText size={19} color="#7B61FF" />
-  </View>
-);
-
-const shadow = Platform.select({
-  ios: {
-    shadowColor: "#312E81",
-    shadowOffset: { width: 0, height: 4 },
-    shadowOpacity: 0.07,
-    shadowRadius: 10,
-  },
-  android: {
-    elevation: 3,
-  },
-});
-
-const styles = StyleSheet.create({
-  container: {
-    flex: 1,
-    backgroundColor: "#F5F3FF",
-  },
-
-  keyboardContainer: {
-    flex: 1,
-  },
-
-  header: {
-    height: 60,
-    paddingHorizontal: 18,
-    backgroundColor: "#FFFFFF",
-    flexDirection: "row",
-    alignItems: "center",
-    justifyContent: "space-between",
-    borderBottomWidth: 1,
-    borderBottomColor: "#EDE9FE",
-  },
-
-  backButton: {
-    width: 40,
-    height: 40,
-    borderRadius: 13,
-    backgroundColor: "#F3F0FF",
-    alignItems: "center",
-    justifyContent: "center",
-  },
-
-  headerTitle: {
-    flex: 1,
-    textAlign: "center",
-    fontSize: 18,
-    fontWeight: "800",
-    color: "#312E81",
-  },
-
-  headerRight: {
-    width: 40,
-    alignItems: "flex-end",
-  },
-
-  headerIcon: {
-    width: 38,
-    height: 38,
-    borderRadius: 12,
-    backgroundColor: "#F3F0FF",
-    alignItems: "center",
-    justifyContent: "center",
-  },
-
-  scrollContent: {
-    paddingHorizontal: 16,
-    paddingTop: 18,
-    paddingBottom: 20,
-    width: "100%",
-    maxWidth: 850,
-    alignSelf: "center",
-  },
-
-  taskHeading: {
-    marginBottom: 16,
-  },
-
-  taskTitleContainer: {
-    flexDirection: "row",
-    alignItems: "center",
-    marginBottom: 14,
-  },
-
-  taskIcon: {
-    width: 48,
-    height: 48,
-    borderRadius: 15,
-    backgroundColor: "#EDE9FE",
-    alignItems: "center",
-    justifyContent: "center",
-    marginRight: 12,
-  },
-
-  taskTitleContent: {
-    flex: 1,
-  },
-
-  taskTitle: {
-    fontSize: 21,
-    fontWeight: "800",
-    color: "#1E1B4B",
-    lineHeight: 28,
-  },
-
-  createdText: {
-    marginTop: 5,
-    fontSize: 12,
-    color: "#8B8BA7",
-    fontWeight: "500",
-  },
-
-  statusPill: {
-    alignSelf: "flex-start",
-    flexDirection: "row",
-    alignItems: "center",
-    paddingHorizontal: 13,
-    paddingVertical: 8,
-    borderRadius: 30,
-  },
-
-  statusDot: {
-    width: 7,
-    height: 7,
-    borderRadius: 5,
-    marginRight: 7,
-  },
-
-  statusText: {
-    fontSize: 12,
-    fontWeight: "800",
-  },
-
-  card: {
-    backgroundColor: "#FFFFFF",
-    borderRadius: 18,
-    padding: 17,
-    marginBottom: 15,
-    borderWidth: 1,
-    borderColor: "#EDE9FE",
-    ...shadow,
-  },
-
-  sectionHeader: {
-    flexDirection: "row",
-    alignItems: "center",
-  },
-
-  sectionIcon: {
-    width: 34,
-    height: 34,
-    borderRadius: 11,
-    backgroundColor: "#F3F0FF",
-    alignItems: "center",
-    justifyContent: "center",
-    marginRight: 10,
-  },
-
-  sectionTitle: {
-    fontSize: 15,
-    fontWeight: "800",
-    color: "#312E81",
-  },
-
-  descriptionText: {
-    marginTop: 13,
-    fontSize: 14,
-    lineHeight: 23,
-    color: "#52526D",
-  },
-
-  divider: {
-    height: 1,
-    backgroundColor: "#F0EDFA",
-    marginVertical: 17,
-  },
-
-  infoRow: {
-    flexDirection: "row",
-    justifyContent: "space-between",
-    gap: 12,
-  },
-
-  infoItem: {
-    flex: 1,
-    flexDirection: "row",
-    alignItems: "center",
-    gap: 9,
-  },
-
-  infoIcon: {
-    width: 36,
-    height: 36,
-    borderRadius: 11,
-    backgroundColor: "#F3F0FF",
-    alignItems: "center",
-    justifyContent: "center",
-  },
-
-  metaLabel: {
-    fontSize: 11,
-    color: "#9898AD",
-    fontWeight: "600",
-    marginBottom: 4,
-  },
-
-  infoValue: {
-    fontSize: 13,
-    fontWeight: "800",
-    color: "#312E81",
-  },
-
-  overdueBox: {
-    flexDirection: "row",
-    alignItems: "center",
-    backgroundColor: "#FEF2F2",
-    borderRadius: 10,
-    padding: 11,
-    marginTop: 15,
-    gap: 8,
-  },
-
-  overdueText: {
-    fontSize: 12,
-    fontWeight: "700",
-    color: "#EF4444",
-  },
-
-  assigneeRow: {
-    flexDirection: "row",
-    alignItems: "center",
-    marginTop: 15,
-  },
-
-  avatar: {
-    width: 50,
-    height: 50,
-    borderRadius: 15,
-    backgroundColor: "#EDE9FE",
-    alignItems: "center",
-    justifyContent: "center",
-    overflow: "hidden",
-  },
-
-  avatarImage: {
-    width: "100%",
-    height: "100%",
-    borderRadius: 15,
-  },
-
-  avatarInitial: {
-    fontSize: 21,
-    fontWeight: "800",
-    color: "#7B61FF",
-  },
-
-  assigneeText: {
-    flex: 1,
-    marginLeft: 12,
-  },
-
-  assigneeName: {
-    fontSize: 15,
-    fontWeight: "800",
-    color: "#1E1B4B",
-  },
-
-  assigneeRole: {
-    marginTop: 4,
-    fontSize: 12,
-    color: "#8B8BA7",
-  },
-
-  assignedBadge: {
-    flexDirection: "row",
-    alignItems: "center",
-    backgroundColor: "#F3F0FF",
-    paddingHorizontal: 9,
-    paddingVertical: 7,
-    borderRadius: 10,
-    gap: 5,
-  },
-
-  assignedBadgeText: {
-    fontSize: 10,
-    fontWeight: "800",
-    color: "#7B61FF",
-  },
-
-  progressHeader: {
-    flexDirection: "row",
-    alignItems: "center",
-    justifyContent: "space-between",
-  },
-
-  progressPercentage: {
-    fontSize: 20,
-    fontWeight: "900",
-    color: "#7B61FF",
-  },
-
-  progressBarContainer: {
-    height: 10,
-    backgroundColor: "#EDE9FE",
-    borderRadius: 20,
-    overflow: "hidden",
-    marginTop: 18,
-  },
-
-  progressBar: {
-    height: "100%",
-    backgroundColor: "#7B61FF",
-    borderRadius: 20,
-  },
-
-  progressFooter: {
-    flexDirection: "row",
-    justifyContent: "space-between",
-    marginTop: 10,
-  },
-
-  progressHint: {
-    fontSize: 11,
-    color: "#9292AA",
-    fontWeight: "600",
-  },
-
-  commentsTitleRow: {
-    flexDirection: "row",
-    justifyContent: "space-between",
-    alignItems: "center",
-  },
-
-  commentCount: {
-    minWidth: 27,
-    height: 27,
-    paddingHorizontal: 7,
-    borderRadius: 20,
-    backgroundColor: "#EDE9FE",
-    alignItems: "center",
-    justifyContent: "center",
-  },
-
-  commentCountText: {
-    fontSize: 12,
-    fontWeight: "800",
-    color: "#7B61FF",
-  },
-
-  commentsList: {
-    marginTop: 15,
-  },
-
-  commentItem: {
-    flexDirection: "row",
-    alignItems: "flex-start",
-    padding: 12,
-    backgroundColor: "#FAF9FF",
-    borderRadius: 13,
-    marginBottom: 10,
-  },
-
-  commentAvatar: {
-    width: 36,
-    height: 36,
-    borderRadius: 12,
-    backgroundColor: "#EDE9FE",
-    alignItems: "center",
-    justifyContent: "center",
-  },
-
-  commentInitial: {
-    fontSize: 15,
-    fontWeight: "800",
-    color: "#7B61FF",
-  },
-
-  commentContent: {
-    flex: 1,
-    marginLeft: 10,
-  },
-
-  commentHeader: {
-    flexDirection: "row",
-    justifyContent: "space-between",
-    alignItems: "center",
-    flexWrap: "wrap",
-    marginBottom: 6,
-  },
-
-  commentAuthor: {
-    fontSize: 13,
-    fontWeight: "800",
-    color: "#312E81",
-  },
-
-  commentDate: {
-    fontSize: 10,
-    color: "#A0A0B5",
-  },
-
-  commentText: {
-    fontSize: 13,
-    lineHeight: 20,
-    color: "#52526D",
-  },
-
-  emptyComments: {
-    alignItems: "center",
-    paddingVertical: 27,
-  },
-
-  emptyCommentTitle: {
-    fontSize: 14,
-    fontWeight: "800",
-    color: "#312E81",
-    marginTop: 10,
-  },
-
-  emptyCommentText: {
-    fontSize: 12,
-    color: "#9292AA",
-    marginTop: 5,
-    textAlign: "center",
-  },
-
-  commentDivider: {
-    height: 1,
-    backgroundColor: "#F0EDFA",
-    marginVertical: 17,
-  },
-
-  inputLabel: {
-    fontSize: 13,
-    fontWeight: "800",
-    color: "#312E81",
-    marginBottom: 10,
-  },
-
-  commentBox: {
-    flexDirection: "row",
-    alignItems: "flex-end",
-    backgroundColor: "#FAF9FF",
-    borderWidth: 1,
-    borderColor: "#E5E0FA",
-    borderRadius: 14,
-    padding: 8,
-  },
-
-  commentInput: {
-    flex: 1,
-    minHeight: 45,
-    maxHeight: 110,
-    fontSize: 13,
-    color: "#312E81",
-    paddingHorizontal: 9,
-    paddingVertical: 10,
-  },
-
-  sendButton: {
-    width: 43,
-    height: 43,
-    borderRadius: 12,
-    backgroundColor: "#7B61FF",
-    alignItems: "center",
-    justifyContent: "center",
-    marginLeft: 7,
-  },
-
-  sendButtonDisabled: {
-    backgroundColor: "#BDB5D9",
-  },
-
-  characterCount: {
-    textAlign: "right",
-    fontSize: 10,
-    color: "#A0A0B5",
-    marginTop: 7,
-  },
-
-  loadingContainer: {
-    flex: 1,
-    alignItems: "center",
-    justifyContent: "center",
-  },
-
-  loadingText: {
-    marginTop: 12,
-    color: "#7B61FF",
-    fontSize: 13,
-    fontWeight: "600",
-  },
-
-  errorContainer: {
-    flex: 1,
-    alignItems: "center",
-    justifyContent: "center",
-    padding: 25,
-  },
-
-  errorTitle: {
-    fontSize: 19,
-    fontWeight: "800",
-    color: "#312E81",
-    marginTop: 15,
-  },
-
-  errorText: {
-    fontSize: 13,
-    color: "#8B8BA7",
-    textAlign: "center",
-    marginTop: 7,
-  },
-
-  retryButton: {
-    backgroundColor: "#7B61FF",
-    paddingHorizontal: 25,
-    paddingVertical: 12,
-    borderRadius: 12,
-    marginTop: 20,
-  },
-
-  retryButtonText: {
-    color: "#FFFFFF",
-    fontWeight: "800",
-    fontSize: 13,
-  },
-});
 
 export default TaskDetailsScreen;

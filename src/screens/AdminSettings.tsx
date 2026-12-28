@@ -1,3 +1,4 @@
+
 import React, { useState, useEffect } from "react";
 import {
   View,
@@ -6,6 +7,7 @@ import {
   TouchableOpacity,
   Switch,
   Alert,
+  ActivityIndicator,
 } from "react-native";
 import {
   ChevronRight,
@@ -15,7 +17,6 @@ import {
   HelpCircle,
   Info,
   LogOut,
-  Moon,
   Mail,
   Phone,
   MapPin,
@@ -24,13 +25,17 @@ import {
   Building,
   Lock,
   Key,
+  Settings,
+  RefreshCw,
 } from "lucide-react-native";
 import { SafeAreaView } from "react-native-safe-area-context";
-import { CommonActions } from "@react-navigation/native";
-import AsyncStorage from "@react-native-async-storage/async-storage";
-import { useNavigation } from "@react-navigation/native";
+import { CommonActions, useNavigation } from "@react-navigation/native";
 import { NativeStackNavigationProp } from "@react-navigation/native-stack";
+import AsyncStorage from "@react-native-async-storage/async-storage";
 import { RootStackParamList } from "../navigation/AppNavigator";
+
+const BLUE = "#0056B3";
+const LIGHT_BLUE = "#EAF3FF";
 
 const AdminSettings = () => {
   const navigation =
@@ -41,7 +46,6 @@ const AdminSettings = () => {
   const [pushNotifications, setPushNotifications] = useState(true);
   const [securityAlerts, setSecurityAlerts] = useState(true);
   const [reportNotifications, setReportNotifications] = useState(true);
-  
 
   const [profileData, setProfileData] = useState({
     name: "",
@@ -51,6 +55,7 @@ const AdminSettings = () => {
     position: "",
     address: "",
   });
+
   const [loadingProfile, setLoadingProfile] = useState(false);
   const [profileError, setProfileError] = useState<string | null>(null);
 
@@ -59,39 +64,35 @@ const AdminSettings = () => {
     pendingLeaves: 0,
     compliance: 0,
   });
+
   const [loadingStats, setLoadingStats] = useState(false);
   const [statsError, setStatsError] = useState<string | null>(null);
-
-  const toggleNotifications = () =>
-    setNotificationsEnabled((previousState) => !previousState);
-  const toggleEmailNotifications = () =>
-    setEmailNotifications((previousState) => !previousState);
-  const togglePushNotifications = () =>
-    setPushNotifications((previousState) => !previousState);
-  const toggleSecurityAlerts = () =>
-    setSecurityAlerts((previousState) => !previousState);
-  const toggleReportNotifications = () =>
-    setReportNotifications((previousState) => !previousState);
 
   const fetchAdminProfile = async () => {
     setLoadingProfile(true);
     setProfileError(null);
+
     try {
       const token = await AsyncStorage.getItem("token");
+
       if (!token) {
         setProfileError("No authentication token found");
         return;
       }
 
-      const res = await fetch(`https://employ-trac.onrender.com/admin/profile`, {
-        headers: {
-          Authorization: `Bearer ${token}`,
-        },
-      });
+      const res = await fetch(
+        "https://employ-trac.onrender.com/admin/profile",
+        {
+          headers: {
+            Authorization: `Bearer ${token}`,
+          },
+        }
+      );
 
       if (!res.ok) throw new Error(`Status ${res.status}`);
 
       const body = await res.json();
+
       if (body && body.success && body.data) {
         setProfileData({
           name: body.data.name || "N/A",
@@ -114,21 +115,22 @@ const AdminSettings = () => {
   const fetchStats = async () => {
     setLoadingStats(true);
     setStatsError(null);
+
     try {
       const token = await AsyncStorage.getItem("token");
+
       if (!token) {
         setStatsError("No authentication token found");
         return;
       }
 
-      // Fetch employee overview
       const overviewRes = await fetch(
-        `https://employ-trac.onrender.com/admin/overview`,
+        "https://employ-trac.onrender.com/admin/overview",
         {
           headers: {
             Authorization: `Bearer ${token}`,
           },
-        },
+        }
       );
 
       if (!overviewRes.ok) throw new Error(`Status ${overviewRes.status}`);
@@ -136,14 +138,13 @@ const AdminSettings = () => {
       const overviewBody = await overviewRes.json();
       const totalEmployees = overviewBody?.data?.totalEmployees || 0;
 
-      // Fetch pending leaves count
       const pendingRes = await fetch(
-        `https://employ-trac.onrender.com/admin/pending-leaves-count`,
+        "https://employ-trac.onrender.com/admin/pending-leaves-count",
         {
           headers: {
             Authorization: `Bearer ${token}`,
           },
-        },
+        }
       );
 
       if (!pendingRes.ok) throw new Error(`Status ${pendingRes.status}`);
@@ -151,11 +152,10 @@ const AdminSettings = () => {
       const pendingBody = await pendingRes.json();
       const pendingLeaves = pendingBody?.data?.pendingLeaves || 0;
 
-      // Calculate compliance (for demo, using a simple formula)
       const compliance =
         totalEmployees > 0
           ? Math.round(
-              ((totalEmployees - pendingLeaves) / totalEmployees) * 100,
+              ((totalEmployees - pendingLeaves) / totalEmployees) * 100
             )
           : 0;
 
@@ -177,10 +177,7 @@ const AdminSettings = () => {
   }, []);
 
   const handleLogout = () => {
-  Alert.alert(
-    "Logout",
-    "Are you sure you want to logout?",
-    [
+    Alert.alert("Logout", "Are you sure you want to logout?", [
       {
         text: "Cancel",
         style: "cancel",
@@ -209,290 +206,469 @@ const AdminSettings = () => {
           }
         },
       },
-    ]
+    ]);
+  };
+
+  const SettingRow = ({
+    icon: Icon,
+    title,
+    subtitle,
+    onPress,
+    last = false,
+  }: any) => (
+    <TouchableOpacity
+      onPress={onPress}
+      activeOpacity={0.7}
+      className={`flex-row items-center px-4 py-4 ${
+        last ? "" : "border-b border-gray-100"
+      }`}
+    >
+      <View className="w-10 h-10 rounded-xl items-center justify-center bg-blue-50">
+        <Icon size={19} color={BLUE} />
+      </View>
+
+      <View className="flex-1 ml-3">
+        <Text className="text-gray-800 font-semibold text-sm">{title}</Text>
+        {subtitle ? (
+          <Text className="text-gray-400 text-xs mt-1">{subtitle}</Text>
+        ) : null}
+      </View>
+
+      <ChevronRight size={19} color="#9CA3AF" />
+    </TouchableOpacity>
   );
-};
+
+  const ProfileRow = ({ icon: Icon, label, value, last = false }: any) => (
+    <View
+      className={`flex-row items-center py-4 ${
+        last ? "" : "border-b border-gray-100"
+      }`}
+    >
+      <View className="w-10 h-10 rounded-xl bg-gray-50 items-center justify-center">
+        <Icon size={18} color="#64748B" />
+      </View>
+
+      <View className="flex-1 ml-3">
+        <Text className="text-gray-400 text-xs mb-1">{label}</Text>
+        <Text className="text-gray-800 text-sm font-semibold">
+          {value || "N/A"}
+        </Text>
+      </View>
+    </View>
+  );
+
+  const StatCard = ({ icon: Icon, label, value, color, bg }: any) => (
+    <View className="flex-1 bg-white rounded-2xl p-3 border border-gray-100">
+      <View
+        className="w-9 h-9 rounded-xl items-center justify-center mb-3"
+        style={{ backgroundColor: bg }}
+      >
+        <Icon size={18} color={color} />
+      </View>
+
+      <Text className="text-xl font-bold text-gray-900">
+        {value}
+      </Text>
+
+      <Text className="text-gray-500 text-xs mt-1">{label}</Text>
+    </View>
+  );
+
+  const NotificationRow = ({
+    title,
+    subtitle,
+    value,
+    onChange,
+    last = false,
+  }: any) => (
+    <View
+      className={`flex-row items-center justify-between py-3 ${
+        last ? "" : "border-b border-gray-50"
+      }`}
+    >
+      <View className="flex-1 mr-3">
+        <Text className="text-gray-700 text-sm font-medium">{title}</Text>
+        <Text className="text-gray-400 text-xs mt-1">{subtitle}</Text>
+      </View>
+
+      <Switch
+        trackColor={{ false: "#E2E8F0", true: BLUE }}
+        thumbColor="#FFFFFF"
+        ios_backgroundColor="#E2E8F0"
+        onValueChange={onChange}
+        value={value}
+      />
+    </View>
+  );
+
+  const SectionHeader = ({ title, subtitle }: any) => (
+    <View className="mb-3 mt-2">
+      <Text className="text-gray-900 text-base font-bold">{title}</Text>
+      {subtitle ? (
+        <Text className="text-gray-400 text-xs mt-1">{subtitle}</Text>
+      ) : null}
+    </View>
+  );
+
   return (
-    <SafeAreaView className="flex-1 bg-gray-50">
+    <SafeAreaView className="flex-1 bg-[#F5F7FB]">
       <ScrollView
-        className="flex-1 px-4 py-4"
+        className="flex-1"
+        contentContainerStyle={{ paddingHorizontal: 18, paddingTop: 14, paddingBottom: 35 }}
         showsVerticalScrollIndicator={false}
       >
+        {/* Page Header */}
+        <View className="flex-row items-center justify-between mb-5">
+          <View>
+            <Text className="text-gray-900 text-2xl font-bold">
+              Settings
+            </Text>
+            <Text className="text-gray-500 text-sm mt-1">
+              Manage your account and preferences
+            </Text>
+          </View>
+
+          <TouchableOpacity
+            onPress={() => {
+              fetchAdminProfile();
+              fetchStats();
+            }}
+            activeOpacity={0.7}
+            className="w-11 h-11 bg-white rounded-xl border border-gray-100 items-center justify-center"
+          >
+            <RefreshCw size={19} color={BLUE} />
+          </TouchableOpacity>
+        </View>
+
         {/* Profile Header */}
-        <View className="bg-white p-6 rounded-3xl shadow-sm mb-6">
-          <View className="items-center mb-4">
-            <View className="w-24 h-24 rounded-full bg-blue-100 items-center justify-center mb-4">
-              <User size={48} color="#2196F3" />
-            </View>
-            <Text className="text-2xl font-bold text-gray-800">
-              {profileData.name}
-            </Text>
-            <Text className="text-gray-600 mt-1">{profileData.position}</Text>
-            <Text className="text-gray-500 text-sm">
-              {profileData.department}
-            </Text>
+        <View className="bg-white rounded-3xl overflow-hidden mb-5 border border-gray-100">
+          <View className="h-24 bg-[#8B72D8]">
+            <View className="absolute right-[-20] top-[-35] w-36 h-36 rounded-full bg-white/10" />
+            <View className="absolute right-16 top-12 w-16 h-16 rounded-full bg-white/10" />
           </View>
 
-          <View className="flex-row justify-around pt-4 border-t border-gray-100">
-            <View className="items-center">
-              <Text className="text-lg font-semibold text-gray-800">
-                {statsData.totalEmployees}
-              </Text>
-              <Text className="text-gray-500 text-sm">Employees</Text>
+          <View className="px-5 pb-5">
+            <View className="flex-row items-end justify-between -mt-11">
+              <View className="w-24 h-24 rounded-3xl bg-white p-1.5">
+                <View className="flex-1 rounded-2xl bg-blue-50 items-center justify-center">
+                  <User size={42} color="#8B72D8" />
+                </View>
+              </View>
+
+              <View className="bg-blue-50 rounded-full px-3 py-1.5 flex-row items-center mb-2">
+                <View className="w-2 h-2 rounded-full bg-blue-600 mr-2" />
+                <Text className="text-blue-700 text-xs font-semibold">
+                  Administrator
+                </Text>
+              </View>
             </View>
-            <View className="items-center">
-              <Text className="text-lg font-semibold text-gray-800">
-                {statsData.pendingLeaves}
-              </Text>
-              <Text className="text-gray-500 text-sm">Pending</Text>
+
+            <View className="mt-3">
+              {loadingProfile ? (
+                <ActivityIndicator color={BLUE} />
+              ) : (
+                <>
+                  <Text className="text-gray-900 text-xl font-bold">
+                    {profileData.name || "Admin"}
+                  </Text>
+
+                  <Text className="text-gray-500 text-sm mt-1">
+                    {profileData.position || "Administrator"}
+                  </Text>
+
+                  <View className="flex-row items-center mt-2">
+                    <Building size={14} color="#94A3B8" />
+                    <Text className="text-gray-500 text-xs ml-1.5">
+                      {profileData.department || "Company"}
+                    </Text>
+                  </View>
+                </>
+              )}
             </View>
-            <View className="items-center">
-              <Text className="text-lg font-semibold text-gray-800">
-                {statsData.compliance}%
+
+            {profileError ? (
+              <Text className="text-red-500 text-xs mt-2">
+                {profileError}
               </Text>
-              <Text className="text-gray-500 text-sm">Compliance</Text>
+            ) : null}
+
+            <View className="flex-row mt-5 pt-4 border-t border-gray-100">
+              <View className="flex-1">
+                <Text className="text-gray-400 text-xs">Email</Text>
+                <Text
+                  numberOfLines={1}
+                  className="text-gray-700 text-xs font-semibold mt-1"
+                >
+                  {profileData.email || "Loading..."}
+                </Text>
+              </View>
+
+              <View className="w-px bg-gray-100 mx-3" />
+
+              <View className="flex-1">
+                <Text className="text-gray-400 text-xs">Phone</Text>
+                <Text className="text-gray-700 text-xs font-semibold mt-1">
+                  {profileData.phone || "Loading..."}
+                </Text>
+              </View>
             </View>
           </View>
         </View>
 
-       
+        {/* Statistics */}
+        <SectionHeader title="Organization Overview" subtitle="Quick organization summary" />
+
+        {statsError ? (
+          <View className="bg-white rounded-2xl p-4 mb-4">
+            <Text className="text-red-500 text-sm">{statsError}</Text>
+          </View>
+        ) : null}
+
+        <View className="flex-row gap-3 mb-5">
+          <StatCard
+            icon={Users}
+            label="Employees"
+            value={loadingStats ? "..." : statsData.totalEmployees}
+            color="#8B72D8"
+            bg="#F3EFFB"
+          />
+
+          <StatCard
+            icon={Briefcase}
+            label="Pending Leaves"
+            value={loadingStats ? "..." : statsData.pendingLeaves}
+            color="#D97706"
+            bg="#FFF7E6"
+          />
+
+          <StatCard
+            icon={Shield}
+            label="Compliance"
+            value={loadingStats ? "..." : `${statsData.compliance}%`}
+            color="#0F766E"
+            bg="#E6F7F5"
+          />
+        </View>
+
         {/* Profile Information */}
-<View className="bg-white rounded-xl shadow-sm mb-6">
-  <View className="flex-row items-center justify-between p-4 border-b border-gray-100">
-    <View className="flex-row items-center">
-      <User size={20} color="#2196F3" />
-      <Text className="text-gray-800 font-medium ml-3">
-        Profile Information
-      </Text>
-    </View>
-    <ChevronRight size={20} color="#9E9E9E" />
-  </View>
+        <SectionHeader
+          title="Profile Information"
+          subtitle="Your registered account details"
+        />
 
-  <View className="p-4">
-    {loadingProfile ? (
-      <Text className="text-gray-500 text-center">
-        Loading profile...
-      </Text>
-    ) : profileError ? (
-      <Text className="text-red-500 text-center">
-        {profileError}
-      </Text>
-    ) : (
-      <>
-        <View className="flex-row items-center mb-4">
-          <Mail size={18} color="#9E9E9E" />
-          <View className="ml-3 flex-1">
-            <Text className="text-gray-400 text-xs">Email Address</Text>
-            <Text className="text-gray-700 font-medium">
-              {profileData.email}
-            </Text>
-          </View>
+        <View className="bg-white rounded-2xl px-4 mb-5 border border-gray-100">
+          {loadingProfile ? (
+            <View className="py-8 items-center">
+              <ActivityIndicator color={BLUE} />
+              <Text className="text-gray-400 text-xs mt-2">
+                Loading profile...
+              </Text>
+            </View>
+          ) : profileError ? (
+            <View className="py-6">
+              <Text className="text-red-500 text-center text-sm">
+                {profileError}
+              </Text>
+              <TouchableOpacity
+                onPress={fetchAdminProfile}
+                className="mt-3 items-center"
+              >
+                <Text className="text-blue-600 font-semibold text-sm">
+                  Try Again
+                </Text>
+              </TouchableOpacity>
+            </View>
+          ) : (
+            <>
+              <ProfileRow
+                icon={Mail}
+                label="Email Address"
+                value={profileData.email}
+              />
+              <ProfileRow
+                icon={Phone}
+                label="Phone Number"
+                value={profileData.phone}
+              />
+              <ProfileRow
+                icon={Briefcase}
+                label="Position"
+                value={profileData.position}
+              />
+              <ProfileRow
+                icon={Building}
+                label="Company"
+                value={profileData.department}
+              />
+              <ProfileRow
+                icon={MapPin}
+                label="Address"
+                value={profileData.address}
+                last
+              />
+            </>
+          )}
         </View>
-
-        <View className="flex-row items-center mb-4">
-          <Phone size={18} color="#9E9E9E" />
-          <View className="ml-3 flex-1">
-            <Text className="text-gray-400 text-xs">Phone Number</Text>
-            <Text className="text-gray-700 font-medium">
-              {profileData.phone}
-            </Text>
-          </View>
-        </View>
-
-        <View className="flex-row items-center mb-4">
-          <Briefcase size={18} color="#9E9E9E" />
-          <View className="ml-3 flex-1">
-            <Text className="text-gray-400 text-xs">Position</Text>
-            <Text className="text-gray-700 font-medium">
-              {profileData.position}
-            </Text>
-          </View>
-        </View>
-
-        <View className="flex-row items-center mb-4">
-          <Building size={18} color="#9E9E9E" />
-          <View className="ml-3 flex-1">
-            <Text className="text-gray-400 text-xs">Company</Text>
-            <Text className="text-gray-700 font-medium">
-              {profileData.department}
-            </Text>
-          </View>
-        </View>
-
-        <View className="flex-row items-center">
-          <MapPin size={18} color="#9E9E9E" />
-          <View className="ml-3 flex-1">
-            <Text className="text-gray-400 text-xs">Address</Text>
-            <Text className="text-gray-700 font-medium">
-              {profileData.address}
-            </Text>
-          </View>
-        </View>
-      </>
-    )}
-  </View>
-</View>
 
         {/* Notifications */}
-        <View className="bg-white rounded-xl shadow-sm mb-6">
-          <View className="flex-row items-center justify-between p-4 border-b border-gray-100">
-            <View className="flex-row items-center">
-              <Bell size={20} color="#2196F3" />
-              <Text className="text-gray-800 font-medium ml-3">
-                Notifications
-              </Text>
+        <SectionHeader
+          title="Notification Preferences"
+          subtitle="Control how you receive updates"
+        />
+
+        <View className="bg-white rounded-2xl px-4 mb-5 border border-gray-100">
+          <View className="flex-row items-center justify-between py-4 border-b border-gray-100">
+            <View className="flex-row items-center flex-1">
+              <View className="w-10 h-10 rounded-xl bg-blue-50 items-center justify-center">
+                <Bell size={19} color={BLUE} />
+              </View>
+              <View className="ml-3 flex-1">
+                <Text className="text-gray-800 text-sm font-semibold">
+                  All Notifications
+                </Text>
+                <Text className="text-gray-400 text-xs mt-1">
+                  Enable or disable all notifications
+                </Text>
+              </View>
             </View>
+
             <Switch
-              trackColor={{ false: "#E0E0E0", true: "#2196F3" }}
-              thumbColor={notificationsEnabled ? "#FFFFFF" : "#F4F3F4"}
-              ios_backgroundColor="#E0E0E0"
-              onValueChange={toggleNotifications}
+              trackColor={{ false: "#E2E8F0", true: BLUE }}
+              thumbColor="#FFFFFF"
+              ios_backgroundColor="#E2E8F0"
+              onValueChange={setNotificationsEnabled}
               value={notificationsEnabled}
             />
           </View>
 
           {notificationsEnabled && (
-            <View className="p-4">
-              <View className="flex-row items-center justify-between mb-4">
-                <Text className="text-gray-600">Email Notifications</Text>
-                <Switch
-                  trackColor={{ false: "#E0E0E0", true: "#2196F3" }}
-                  thumbColor={emailNotifications ? "#FFFFFF" : "#F4F3F4"}
-                  ios_backgroundColor="#E0E0E0"
-                  onValueChange={toggleEmailNotifications}
-                  value={emailNotifications}
-                />
-              </View>
-              <View className="flex-row items-center justify-between mb-4">
-                <Text className="text-gray-600">Push Notifications</Text>
-                <Switch
-                  trackColor={{ false: "#E0E0E0", true: "#2196F3" }}
-                  thumbColor={pushNotifications ? "#FFFFFF" : "#F4F3F4"}
-                  ios_backgroundColor="#E0E0E0"
-                  onValueChange={togglePushNotifications}
-                  value={pushNotifications}
-                />
-              </View>
-              <View className="flex-row items-center justify-between mb-4">
-                <Text className="text-gray-600">Security Alerts</Text>
-                <Switch
-                  trackColor={{ false: "#E0E0E0", true: "#2196F3" }}
-                  thumbColor={securityAlerts ? "#FFFFFF" : "#F4F3F4"}
-                  ios_backgroundColor="#E0E0E0"
-                  onValueChange={toggleSecurityAlerts}
-                  value={securityAlerts}
-                />
-              </View>
-              <View className="flex-row items-center justify-between">
-                <Text className="text-gray-600">Report Generation</Text>
-                <Switch
-                  trackColor={{ false: "#E0E0E0", true: "#2196F3" }}
-                  thumbColor={reportNotifications ? "#FFFFFF" : "#F4F3F4"}
-                  ios_backgroundColor="#E0E0E0"
-                  onValueChange={toggleReportNotifications}
-                  value={reportNotifications}
-                />
-              </View>
+            <View className="py-1">
+              <NotificationRow
+                title="Email Notifications"
+                subtitle="Receive updates through email"
+                value={emailNotifications}
+                onChange={setEmailNotifications}
+              />
+
+              <NotificationRow
+                title="Push Notifications"
+                subtitle="Receive alerts on your device"
+                value={pushNotifications}
+                onChange={setPushNotifications}
+              />
+
+              <NotificationRow
+                title="Security Alerts"
+                subtitle="Important account security updates"
+                value={securityAlerts}
+                onChange={setSecurityAlerts}
+              />
+
+              <NotificationRow
+                title="Report Generation"
+                subtitle="Get notified about generated reports"
+                value={reportNotifications}
+                onChange={setReportNotifications}
+                last
+              />
             </View>
           )}
         </View>
 
         {/* System Preferences */}
-        <View className="bg-white rounded-xl shadow-sm mb-6">
+        <SectionHeader
+          title="System Preferences"
+          subtitle="Manage organization settings"
+        />
 
-          <TouchableOpacity onPress={() => navigation.navigate("UserManagement")}
-           className="flex-row items-center justify-between p-4 border-b border-gray-100">
-            <View className="flex-row items-center">
-              <Users size={20} color="#2196F3" />
-              <Text className="text-gray-800 font-medium ml-3">
-                User Management
-              </Text>
-            </View>
-            <ChevronRight size={20} color="#9E9E9E" />
-          </TouchableOpacity>
+        <View className="bg-white rounded-2xl mb-5 border border-gray-100 overflow-hidden">
+          <SettingRow
+            icon={Users}
+            title="User Management"
+            subtitle="Manage employees and user accounts"
+            onPress={() => navigation.navigate("UserManagement")}
+          />
 
-          <TouchableOpacity  onPress={() => navigation.navigate("CompanySettings")}
-           className="flex-row items-center justify-between p-4">
-            <View className="flex-row items-center">
-              <Building size={20} color="#2196F3" />
-              <Text className="text-gray-800 font-medium ml-3">
-                Company Settings
-              </Text>
-            </View>
-            <ChevronRight size={20} color="#9E9E9E" />
-          </TouchableOpacity>
+          <SettingRow
+            icon={Building}
+            title="Company Settings"
+            subtitle="Manage company information"
+            onPress={() => navigation.navigate("CompanySettings")}
+            last
+          />
         </View>
 
         {/* Security & Privacy */}
-        <View className="bg-white rounded-xl shadow-sm mb-6">
-          <TouchableOpacity onPress={() => navigation.navigate("SecuritySettings")}
-          className="flex-row items-center justify-between p-4 border-b border-gray-100">
-            <View className="flex-row items-center">
-              <Lock size={20} color="#2196F3" />
-              <Text className="text-gray-800 font-medium ml-3">
-                Security Settings
-              </Text>
-            </View>
-            <ChevronRight size={20} color="#9E9E9E" />
-          </TouchableOpacity>
+        <SectionHeader
+          title="Security & Privacy"
+          subtitle="Protect your account and information"
+        />
 
-          <TouchableOpacity  onPress={() => navigation.navigate("AdminForgotPassword")} 
-          className="flex-row items-center justify-between p-4 border-b border-gray-100">
-            <View className="flex-row items-center">
-              <Key size={20} color="#2196F3" />
-              <Text className="text-gray-800 font-medium ml-3">
-                Password & Authentication
-              </Text>
-            </View>
-            <ChevronRight size={20} color="#9E9E9E" />
-          </TouchableOpacity>
+        <View className="bg-white rounded-2xl mb-5 border border-gray-100 overflow-hidden">
+          <SettingRow
+            icon={Lock}
+            title="Security Settings"
+            subtitle="Manage security preferences"
+            onPress={() => navigation.navigate("SecuritySettings")}
+          />
 
-          <TouchableOpacity onPress={() => navigation.navigate("PrivacyControls")}
-          className="flex-row items-center justify-between p-4">
-            <View className="flex-row items-center">
-              <Shield size={20} color="#2196F3" />
-              <Text className="text-gray-800 font-medium ml-3">
-                Privacy Controls
-              </Text>
-            </View>
-            <ChevronRight size={20} color="#9E9E9E" />
-          </TouchableOpacity>
+          <SettingRow
+            icon={Key}
+            title="Password & Authentication"
+            subtitle="Change password and authentication"
+            onPress={() => navigation.navigate("AdminForgotPassword")}
+          />
+
+          <SettingRow
+            icon={Shield}
+            title="Privacy Controls"
+            subtitle="Manage privacy preferences"
+            onPress={() => navigation.navigate("PrivacyControls")}
+            last
+          />
         </View>
 
-        {/* Support & Information */}
-        <View className="bg-white rounded-xl shadow-sm mb-6">
-          <TouchableOpacity onPress={() => navigation.navigate("HelpSupport")}
-          className="flex-row items-center justify-between p-4 border-b border-gray-100">
-            <View className="flex-row items-center">
-              <HelpCircle size={20} color="#2196F3" />
-              <Text className="text-gray-800 font-medium ml-3">
-                Help & Support
-              </Text>
-            </View>
-            <ChevronRight size={20} color="#9E9E9E" />
-          </TouchableOpacity>
+        {/* Support */}
+        <SectionHeader
+          title="Support & Information"
+          subtitle="Help and application details"
+        />
 
-          <TouchableOpacity 
+        <View className="bg-white rounded-2xl mb-5 border border-gray-100 overflow-hidden">
+          <SettingRow
+            icon={HelpCircle}
+            title="Help & Support"
+            subtitle="Get help with your account"
+            onPress={() => navigation.navigate("HelpSupport")}
+          />
+
+          <SettingRow
+            icon={Info}
+            title="About HRMaster Pro"
+            subtitle="Application information"
             onPress={() => navigation.navigate("AboutHRMasterPro")}
-          className="flex-row items-center justify-between p-4">
-            <View className="flex-row items-center">
-              <Info size={20} color="#2196F3" />
-              <Text className="text-gray-800 font-medium ml-3">
-                About HRMaster Pro
-              </Text>
-            </View>
-            <ChevronRight size={20} color="#9E9E9E" />
-          </TouchableOpacity>
+            last
+          />
         </View>
 
         {/* Logout */}
         <TouchableOpacity
           onPress={handleLogout}
-          className="flex-row items-center justify-center bg-white rounded-xl shadow-sm p-4 mb-8"
+          activeOpacity={0.8}
+          className="flex-row items-center justify-center bg-white border border-red-100 rounded-2xl py-4 mb-5"
         >
-          <LogOut size={20} color="#F44336" />
-          <Text className="text-red-500 font-medium ml-3">Logout</Text>
+          <View className="w-9 h-9 rounded-xl bg-red-50 items-center justify-center">
+            <LogOut size={19} color="#DC2626" />
+          </View>
+
+          <Text className="text-red-600 font-bold text-sm ml-3">
+            Logout from Account
+          </Text>
         </TouchableOpacity>
+
+        <Text className="text-center text-gray-400 text-xs mb-2">
+          HRMaster Pro • Admin Panel
+        </Text>
       </ScrollView>
     </SafeAreaView>
   );
