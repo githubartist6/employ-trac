@@ -1,46 +1,108 @@
-const express = require('express');
+const express = require("express");
 const router = express.Router();
-const leaveController = require('../controllers/leave.controller');
-const { authenticateToken, adminOnly, adminOrSelf } = require('../middleware/auth.middleware');
 
+const leaveController = require("../controllers/leave.controller");
 
-// Submit a new leave
-router.post('/submit', authenticateToken, leaveController.submitLeave);
+const {
+    authenticateToken,
+    adminOnly,
+    adminOrSelf,
+} = require("../middleware/auth.middleware");
 
-// Get all leaves
-router.get('/', authenticateToken, leaveController.getAllLeaves);
+// Employee leave submission
+router.post(
+    "/submit",
+    authenticateToken,
+    leaveController.submitLeave
+);
 
-// Get leave balance for current employee
-router.get('/balance', authenticateToken, leaveController.getLeaveBalance);
+// Logged-in employee's own leaves
+router.get(
+    "/",
+    authenticateToken,
+    leaveController.getAllLeaves
+);
 
-// Get leave balance for specific employee (admin)
-router.get('/balance/:employeeId', authenticateToken, adminOnly, leaveController.getLeaveBalanceForEmployee);
+// Employee's own balance
+router.get(
+    "/balance",
+    authenticateToken,
+    leaveController.getLeaveBalance
+);
 
-// Get recent leaves for current employee
-router.get('/recent', authenticateToken, leaveController.getRecentLeavesForCurrentUser);
+// Admin: specific employee balance
+router.get(
+    "/balance/:employeeId",
+    authenticateToken,
+    adminOnly,
+    leaveController.getLeaveBalanceForEmployee
+);
 
-// Get recent leaves for specific employee
-router.get('/recent/:employeeId', authenticateToken, leaveController.getRecentLeaves);
+// Current employee's recent leaves
+router.get(
+    "/recent",
+    authenticateToken,
+    leaveController.getRecentLeavesForCurrentUser
+);
 
-// Get all leaves for a specific employee (admin only)
-router.get('/all/:employeeId', authenticateToken, adminOnly, leaveController.getLeavesByEmployee);
+// Admin: specific employee recent leaves
+router.get(
+    "/recent/:employeeId",
+    authenticateToken,
+    adminOnly,
+    leaveController.getRecentLeaves
+);
 
-// Get leave by ID
-router.get('/:id', leaveController.getLeaveById);
+// Admin: specific employee's all leaves
+router.get(
+    "/all/:employeeId",
+    authenticateToken,
+    adminOnly,
+    leaveController.getLeavesByEmployee
+);
 
-// Update leave
-router.put('/:id', leaveController.updateLeave);
+// View a particular leave (admin or its owner)
+router.get(
+    "/:id",
+    authenticateToken,
+    leaveController.getLeaveById
+);
 
-// Delete leave
-router.delete('/:id', leaveController.deleteLeave);
+// Admin-only leave management
+router.put(
+    "/:id/approve",
+    authenticateToken,
+    adminOnly,
+    leaveController.approveLeave
+);
 
-// Approve leave
-router.put('/:id/approve', leaveController.approveLeave);
+router.put(
+    "/:id/reject",
+    authenticateToken,
+    adminOnly,
+    leaveController.rejectLeave
+);
 
-// Reject leave
-router.put('/:id/reject', leaveController.rejectLeave);
+router.put(
+    "/:id",
+    authenticateToken,
+    adminOnly,
+    leaveController.updateLeave
+);
 
-// Appoint leave balances annually for an employee (Admin only)
-router.put('/appoint/:employeeId', authenticateToken, adminOnly, leaveController.appointLeaveBalances);
+router.delete(
+    "/:id",
+    authenticateToken,
+    adminOnly,
+    leaveController.deleteLeave
+);
+
+// Admin: appoint annual leave balance
+router.put(
+    "/appoint/:employeeId",
+    authenticateToken,
+    adminOnly,
+    leaveController.appointLeaveBalances
+);
 
 module.exports = router;

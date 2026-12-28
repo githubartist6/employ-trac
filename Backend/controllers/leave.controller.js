@@ -2,27 +2,29 @@ const leaveService = require('../services/leave.service');
 
 class LeaveController {
   // Submit a new leave
-  async submitLeave(req, res) {
-    try {
-      const { employeeId, startDate, endDate, leaveType, reason } = req.body;
-      const leave = await leaveService.submitLeave({
-        employeeId,
-        startDate,
-        endDate,
-        leaveType,
-        reason,
-      });
-      res.status(201).json({
-        success: true,
-        data: leave,
-      });
-    } catch (error) {
-      res.status(400).json({
-        success: false,
-        message: error.message,
-      });
-    }
+async submitLeave(req, res) {
+  try {
+    const { startDate, endDate, leaveType, reason } = req.body;
+
+    const leave = await leaveService.submitLeave({
+      employeeId: req.user.id,
+      startDate,
+      endDate,
+      leaveType,
+      reason,
+    });
+
+    res.status(201).json({
+      success: true,
+      data: leave,
+    });
+  } catch (error) {
+    res.status(400).json({
+      success: false,
+      message: error.message,
+    });
   }
+}
 
   // Get all leaves for the authenticated employee
   async getAllLeaves(req, res) {
@@ -42,21 +44,36 @@ class LeaveController {
   }
 
   // Get leave by ID
-  async getLeaveById(req, res) {
-    try {
-      const leave = await leaveService.getLeaveById(req.params.id);
-      res.status(200).json({
-        success: true,
-        data: leave,
-      });
-    } catch (error) {
-      res.status(404).json({
+ async getLeaveById(req, res) {
+  try {
+    const leave = await leaveService.getLeaveById(req.params.id);
+
+    const isAdmin =
+      req.user.role === "admin" || req.user.role === "superadmin";
+
+    const leaveEmployeeId = leave.employee?._id || leave.employee;
+
+    if (
+      !isAdmin &&
+      String(leaveEmployeeId) !== String(req.user.id)
+    ) {
+      return res.status(403).json({
         success: false,
-        message: error.message,
+        message: "You can only view your own leave details.",
       });
     }
-  }
 
+    res.status(200).json({
+      success: true,
+      data: leave,
+    });
+  } catch (error) {
+    res.status(404).json({
+      success: false,
+      message: error.message,
+    });
+  }
+}
   // Update leave
   async updateLeave(req, res) {
     try {
