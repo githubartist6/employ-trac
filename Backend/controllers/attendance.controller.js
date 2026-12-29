@@ -1,10 +1,12 @@
+
 const attendanceService = require("../services/attendance.service");
 
-class AttendanceController {
-  isAdmin(req) {
-    return ["admin", "superadmin"].includes(req.user?.role);
-  }
+// Check whether the logged-in user is Admin or Superadmin
+const isAdmin = (req) => {
+  return ["admin", "superadmin"].includes(req.user?.role);
+};
 
+class AttendanceController {
   // Check-in
   async checkIn(req, res) {
     try {
@@ -50,6 +52,8 @@ class AttendanceController {
         message: "Check-in successful. Location tracking started.",
       });
     } catch (error) {
+      console.error("Check-in Error:", error);
+
       return res.status(400).json({
         success: false,
         message: error.message,
@@ -109,6 +113,8 @@ class AttendanceController {
         message: "Check-out successful. Location tracking stopped.",
       });
     } catch (error) {
+      console.error("Check-out Error:", error);
+
       return res.status(400).json({
         success: false,
         message: error.message,
@@ -135,9 +141,7 @@ class AttendanceController {
         attendance.employee?._id?.toString() ||
         attendance.employee?.toString();
 
-      if (
-        attendanceEmployeeId !== req.user.id.toString()
-      ) {
+      if (attendanceEmployeeId !== req.user.id.toString()) {
         return res.status(403).json({
           success: false,
           message: "You are not authorized to update this location",
@@ -159,6 +163,8 @@ class AttendanceController {
         },
       });
     } catch (error) {
+      console.error("Location Update Error:", error);
+
       return res.status(400).json({
         success: false,
         message: error.message,
@@ -176,10 +182,11 @@ class AttendanceController {
         attendance.employee?._id?.toString() ||
         attendance.employee?.toString();
 
-      if (
-        !this.isAdmin(req) &&
-        employeeId !== req.user.id.toString()
-      ) {
+      const userId = req.user?.id?.toString();
+
+      // Admin and Superadmin can view all attendance details.
+      // Employees can view only their own attendance.
+      if (!isAdmin(req) && employeeId !== userId) {
         return res.status(403).json({
           success: false,
           message: "Access denied",
@@ -191,7 +198,23 @@ class AttendanceController {
         data: attendance,
       });
     } catch (error) {
-      return res.status(404).json({
+      console.error("Get Attendance By ID Error:", error);
+
+      if (error.name === "CastError") {
+        return res.status(400).json({
+          success: false,
+          message: "Invalid attendance ID",
+        });
+      }
+
+      if (error.message === "Attendance record not found") {
+        return res.status(404).json({
+          success: false,
+          message: error.message,
+        });
+      }
+
+      return res.status(500).json({
         success: false,
         message: error.message,
       });
@@ -215,6 +238,8 @@ class AttendanceController {
         data: attendances,
       });
     } catch (error) {
+      console.error("Get My Attendance Error:", error);
+
       return res.status(500).json({
         success: false,
         message: error.message,
@@ -239,6 +264,8 @@ class AttendanceController {
         data: attendances,
       });
     } catch (error) {
+      console.error("Get Employee Attendance Error:", error);
+
       return res.status(500).json({
         success: false,
         message: error.message,
@@ -262,6 +289,8 @@ class AttendanceController {
         data: attendances,
       });
     } catch (error) {
+      console.error("Get All Attendance Error:", error);
+
       return res.status(500).json({
         success: false,
         message: error.message,
@@ -282,6 +311,8 @@ class AttendanceController {
         data: attendance,
       });
     } catch (error) {
+      console.error("Update Attendance Error:", error);
+
       return res.status(400).json({
         success: false,
         message: error.message,
@@ -301,6 +332,8 @@ class AttendanceController {
         message: result.message,
       });
     } catch (error) {
+      console.error("Delete Attendance Error:", error);
+
       return res.status(404).json({
         success: false,
         message: error.message,
@@ -319,6 +352,8 @@ class AttendanceController {
         data: attendance,
       });
     } catch (error) {
+      console.error("Get Today Attendance Error:", error);
+
       return res.status(500).json({
         success: false,
         message: error.message,
