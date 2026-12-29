@@ -1,39 +1,77 @@
 const attendanceService = require("../services/attendance.service");
 
 class AttendanceController {
-  // Check-in (create attendance record)
+  isAdmin(req) {
+    return ["admin", "superadmin"].includes(req.user?.role);
+  }
+
+  // Check-in
   async checkIn(req, res) {
     try {
-      const { employee, date, checkInTime, location } = req.body;
-      const attendanceData = {
-        employee: employee || req.user.id, // Use req.user.id if not provided
+      const { date, checkInTime, location } = req.body;
+
+      if (!location) {
+        return res.status(400).json({
+          success: false,
+          message: "Location permission is required for check-in",
+        });
+      }
+
+      // Always use authenticated employee ID
+      const employee = req.user.id;
+
+      const existingAttendance =
+        await attendanceService.getTodayAttendance(employee);
+
+      if (existingAttendance) {
+        return res.status(400).json({
+          success: false,
+          message: "Attendance already exists for today",
+        });
+      }
+
+      const attendance = await attendanceService.createAttendance({
+        employee,
         date: date || new Date(),
-        checkInTime,
+        checkInTime:
+          checkInTime ||
+          new Date().toLocaleTimeString("en-IN", {
+            hour: "2-digit",
+            minute: "2-digit",
+            hour12: true,
+            timeZone: "Asia/Kolkata",
+          }),
         location,
-      };
-      const attendance =
-        await attendanceService.createAttendance(attendanceData);
-      res.status(201).json({
+      });
+
+      return res.status(201).json({
         success: true,
         data: attendance,
+        message: "Check-in successful. Location tracking started.",
       });
     } catch (error) {
-      res.status(400).json({
+      return res.status(400).json({
         success: false,
         message: error.message,
       });
     }
   }
 
-  // Check-out (update attendance record)
+  // Check-out
   async checkOut(req, res) {
     try {
       const { checkOutTime, location } = req.body;
 
-      // Get today's attendance for the employee
-      const todayAttendance = await attendanceService.getTodayAttendance(
-        req.user.id
-      );
+      if (!checkOutTime || !location) {
+        return res.status(400).json({
+          success: false,
+          message: "Check-out time and location are required",
+        });
+      }
+
+      const todayAttendance =
+        await attendanceService.getTodayAttendance(req.user.id);
+
       if (!todayAttendance) {
         return res.status(404).json({
           success: false,
@@ -41,28 +79,87 @@ class AttendanceController {
         });
       }
 
-      const updates = { checkOutTime };
-      if (location) {
-        updates.location = location;
+      if (todayAttendance.checkOutTime) {
+        return res.status(400).json({
+          success: false,
+          message: "You have already checked out",
+        });
       }
 
-      // Calculate total hours
       const totalHours = attendanceService.calculateTotalHours(
         todayAttendance.checkInTime,
         checkOutTime
       );
-      updates.totalHours = totalHours;
 
-      const attendance = await attendanceService.updateAttendance(
-        todayAttendance._id,
-        updates
-      );
-      res.status(200).json({
+      // Stop tracking and save checkout location
+      const attendance =
+        await attendanceService.stopAttendanceTracking(
+          todayAttendance._id,
+          location
+        );
+
+      attendance.checkOutTime = checkOutTime;
+      attendance.totalHours = totalHours;
+
+      await attendance.save();
+
+      return res.status(200).json({
         success: true,
         data: attendance,
+        message: "Check-out successful. Location tracking stopped.",
       });
     } catch (error) {
-      res.status(400).json({
+      return res.status(400).json({
+        success: false,
+        message: error.message,
+      });
+    }
+  }
+
+  // Receive background location updates
+  async updateLocation(req, res) {
+    try {
+      const { attendanceId, location } = req.body;
+
+      if (!attendanceId || !location) {
+        return res.status(400).json({
+          success: false,
+          message: "Attendance ID and location are required",
+        });
+      }
+
+      const attendance =
+        await attendanceService.getAttendanceById(attendanceId);
+
+      const attendanceEmployeeId =
+        attendance.employee?._id?.toString() ||
+        attendance.employee?.toString();
+
+      if (
+        attendanceEmployeeId !== req.user.id.toString()
+      ) {
+        return res.status(403).json({
+          success: false,
+          message: "You are not authorized to update this location",
+        });
+      }
+
+      const updatedAttendance =
+        await attendanceService.addLocationUpdate(
+          attendanceId,
+          location
+        );
+
+      return res.status(200).json({
+        success: true,
+        message: "Location updated successfully",
+        data: {
+          lastLocationUpdate: updatedAttendance.lastLocationUpdate,
+          trackingActive: updatedAttendance.trackingActive,
+        },
+      });
+    } catch (error) {
+      return res.status(400).json({
         success: false,
         message: error.message,
       });
@@ -72,131 +169,157 @@ class AttendanceController {
   // Get attendance by ID
   async getAttendanceById(req, res) {
     try {
-      const attendance = await attendanceService.getAttendanceById(
-        req.params.id
-      );
-      res.status(200).json({
+      const attendance =
+        await attendanceService.getAttendanceById(req.params.id);
+
+      const employeeId =
+        attendance.employee?._id?.toString() ||
+        attendance.employee?.toString();
+
+      if (
+        !this.isAdmin(req) &&
+        employeeId !== req.user.id.toString()
+      ) {
+        return res.status(403).json({
+          success: false,
+          message: "Access denied",
+        });
+      }
+
+      return res.status(200).json({
         success: true,
         data: attendance,
       });
     } catch (error) {
-      res.status(404).json({
+      return res.status(404).json({
         success: false,
         message: error.message,
       });
     }
   }
 
-  // Get attendance records for current employee
+  // Get current employee attendance
   async getMyAttendance(req, res) {
     try {
       const { startDate, endDate } = req.query;
-      const attendances = await attendanceService.getAttendanceByEmployee(
-        req.user.id,
-        startDate,
-        endDate
-      );
-      res.status(200).json({
+
+      const attendances =
+        await attendanceService.getAttendanceByEmployee(
+          req.user.id,
+          startDate,
+          endDate
+        );
+
+      return res.status(200).json({
         success: true,
         data: attendances,
       });
     } catch (error) {
-      res.status(500).json({
+      return res.status(500).json({
         success: false,
         message: error.message,
       });
     }
   }
 
-  // Get attendance records for a specific employee (admin)
+  // Get specific employee attendance
   async getAttendanceByEmployee(req, res) {
     try {
       const { startDate, endDate } = req.query;
-      const employeeId = req.params.employeeId;
-      const attendances = await attendanceService.getAttendanceByEmployee(
-        employeeId,
-        startDate,
-        endDate
-      );
-      res.status(200).json({
+
+      const attendances =
+        await attendanceService.getAttendanceByEmployee(
+          req.params.employeeId,
+          startDate,
+          endDate
+        );
+
+      return res.status(200).json({
         success: true,
         data: attendances,
       });
     } catch (error) {
-      res.status(500).json({
+      return res.status(500).json({
         success: false,
         message: error.message,
       });
     }
   }
 
-  // Get all attendance records (admin)
+  // Get all attendance
   async getAllAttendance(req, res) {
     try {
       const { startDate, endDate } = req.query;
-      const attendances = await attendanceService.getAllAttendance(
-        startDate,
-        endDate
-      );
-      res.status(200).json({
+
+      const attendances =
+        await attendanceService.getAllAttendance(
+          startDate,
+          endDate
+        );
+
+      return res.status(200).json({
         success: true,
         data: attendances,
       });
     } catch (error) {
-      res.status(500).json({
+      return res.status(500).json({
         success: false,
         message: error.message,
       });
     }
   }
 
-  // Update attendance record
+  // Update attendance
   async updateAttendance(req, res) {
     try {
       const attendance = await attendanceService.updateAttendance(
         req.params.id,
         req.body
       );
-      res.status(200).json({
+
+      return res.status(200).json({
         success: true,
         data: attendance,
       });
     } catch (error) {
-      res.status(400).json({
+      return res.status(400).json({
         success: false,
         message: error.message,
       });
     }
   }
 
-  // Delete attendance record
+  // Delete attendance
   async deleteAttendance(req, res) {
     try {
-      const result = await attendanceService.deleteAttendance(req.params.id);
-      res.status(200).json({
+      const result = await attendanceService.deleteAttendance(
+        req.params.id
+      );
+
+      return res.status(200).json({
         success: true,
         message: result.message,
       });
     } catch (error) {
-      res.status(404).json({
+      return res.status(404).json({
         success: false,
         message: error.message,
       });
     }
   }
 
-  // Get today's attendance for current employee
+  // Get today's attendance
   async getTodayAttendance(req, res) {
     try {
-      const attendance = await attendanceService.getTodayAttendance(
-        req.user.id
-      );
-      res.status(200).json({
+      const attendance =
+        await attendanceService.getTodayAttendance(req.user.id);
+
+      return res.status(200).json({
         success: true,
         data: attendance,
       });
     } catch (error) {
-      res.status(500).json({
+      return res.status(500).json({
         success: false,
         message: error.message,
       });

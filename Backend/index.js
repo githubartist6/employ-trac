@@ -8,6 +8,10 @@ const { createServer } = require("http");
 const { Server } = require("socket.io");
 const { connectDB } = require("./config/db");
 
+// NEW CODE: Location cleanup imports
+const cron = require("node-cron");
+const attendanceService = require("./services/attendance.service");
+
 
 const app = express();
 const server = createServer(app);
@@ -80,6 +84,27 @@ io.on("connection", (socket) => {
 
 // Make io accessible in other modules
 global.io = io;
+
+// NEW CODE: Automatically delete locations older than 15 days
+cron.schedule(
+  "0 2 * * *",
+  async () => {
+    try {
+      console.log("Starting old location cleanup...");
+
+      await attendanceService.cleanupOldLocations();
+
+      console.log("Old location cleanup completed successfully.");
+    } catch (error) {
+      console.error("Location cleanup failed:", error);
+    }
+  },
+  {
+    timezone: "Asia/Kolkata",
+  }
+);
+
+// NEW CODE END
 
 server.listen(process.env.PORT, "0.0.0.0", () => {
   console.log(`Server is running on port: ${process.env.PORT}`);
