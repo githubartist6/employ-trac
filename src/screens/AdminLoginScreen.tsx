@@ -88,6 +88,10 @@ const AdminLoginScreen = () => {
       }
 
       await AsyncStorage.setItem("token", token);
+      const adminId = admin?._id || admin?.id || data?.userId || data?.data?.userId;
+      if (adminId) {
+      await AsyncStorage.setItem("userId", String(adminId));
+      }
 
       if (admin) {
         await AsyncStorage.setItem("admin", JSON.stringify(admin));

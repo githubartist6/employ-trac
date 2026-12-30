@@ -28,6 +28,7 @@ import {
   Settings,
   RefreshCw,
 } from "lucide-react-native";
+import * as Haptics from "expo-haptics";
 import { SafeAreaView } from "react-native-safe-area-context";
 import { CommonActions, useNavigation } from "@react-navigation/native";
 import { NativeStackNavigationProp } from "@react-navigation/native-stack";
@@ -177,6 +178,7 @@ const AdminSettings = () => {
   }, []);
 
   const handleLogout = () => {
+    Haptics.selectionAsync(); 
     Alert.alert("Logout", "Are you sure you want to logout?", [
       {
         text: "Cancel",
@@ -586,14 +588,14 @@ const AdminSettings = () => {
             icon={Users}
             title="User Management"
             subtitle="Manage employees and user accounts"
-            onPress={() => navigation.navigate("UserManagement")}
+            onPress={() =>{Haptics.selectionAsync(); navigation.navigate("UserManagement")}}
           />
 
           <SettingRow
             icon={Building}
             title="Company Settings"
             subtitle="Manage company information"
-            onPress={() => navigation.navigate("CompanySettings")}
+            onPress={() =>{Haptics.selectionAsync(); navigation.navigate("CompanySettings")}}
             last
           />
         </View>
@@ -609,21 +611,21 @@ const AdminSettings = () => {
             icon={Lock}
             title="Security Settings"
             subtitle="Manage security preferences"
-            onPress={() => navigation.navigate("SecuritySettings")}
+            onPress={() =>{Haptics.selectionAsync(); navigation.navigate("SecuritySettings")}}
           />
 
           <SettingRow
             icon={Key}
             title="Password & Authentication"
             subtitle="Change password and authentication"
-            onPress={() => navigation.navigate("AdminForgotPassword")}
+            onPress={() =>{Haptics.selectionAsync(); navigation.navigate("AdminForgotPassword")}}
           />
 
           <SettingRow
             icon={Shield}
             title="Privacy Controls"
             subtitle="Manage privacy preferences"
-            onPress={() => navigation.navigate("PrivacyControls")}
+            onPress={() =>{Haptics.selectionAsync(); navigation.navigate("PrivacyControls")}}
             last
           />
         </View>
@@ -639,14 +641,14 @@ const AdminSettings = () => {
             icon={HelpCircle}
             title="Help & Support"
             subtitle="Get help with your account"
-            onPress={() => navigation.navigate("HelpSupport")}
+            onPress={() =>{Haptics.selectionAsync(); navigation.navigate("HelpSupport")}}
           />
 
           <SettingRow
             icon={Info}
             title="About HRMaster Pro"
             subtitle="Application information"
-            onPress={() => navigation.navigate("AboutHRMasterPro")}
+            onPress={() =>{Haptics.selectionAsync(); navigation.navigate("AboutHRMasterPro")}}
             last
           />
         </View>

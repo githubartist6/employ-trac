@@ -31,6 +31,8 @@ import TaskDetailsScreen from "../screens/TaskDetailsScreen";
 import EmployeeTaskScreen from "../screens/EmployeeTaskScreen";
 import EmployeeTaskDetailScreen from "../screens/EmployeeTaskDetailScreen";
 import PrivacyControlsScreen from "../screens/PrivacyControlsScreen";
+import EmployeeLocationHistoryScreen from "../screens/EmployeeLocationHistoryScreen";
+import EmployeeAttendanceHistoryScreen from "../screens/EmployeeAttendanceHistoryScreen";
 
 export type RootStackParamList = {
   Splash: undefined;
@@ -69,6 +71,8 @@ export type RootStackParamList = {
   EmployeeTaskScreen: { employeeId: string };
   EmployeeTaskDetailScreen: { taskId: string };
   PrivacyControls: undefined;
+  EmployeeLocationHistoryScreen: {employeeId?: string; employeeName?: string; focusDate?: string; attendanceRecords?: any[];};
+  EmployeeAttendanceHistory: {employeeId: string; employeeName?: string;};
 };
 
 const Stack = createNativeStackNavigator<RootStackParamList>();
@@ -115,6 +119,10 @@ const AppNavigator = () => {
           name="AdminForgotPassword"
           component={AdminForgotPasswordScreen}
         />
+        <Stack.Screen
+          name="EmployeeLocationHistoryScreen"
+          component={EmployeeLocationHistoryScreen}
+        />
         {/* <Stack.Screen
           name="AdminPasswordOtpVerification"
           component={AdminPasswordOtpVerification}
@@ -151,6 +159,7 @@ const AppNavigator = () => {
           name="AdminNotificationScreen"
           component={AdminNotificationScreen}
         />
+        <Stack.Screen name="EmployeeAttendanceHistory" component={EmployeeAttendanceHistoryScreen} options={{ headerShown: false }}/>
         <Stack.Screen name="TaskDetail" component={TaskDetailsScreen} />
         <Stack.Screen name="EmployeeTaskScreen" component={EmployeeTaskScreen} />
         <Stack.Screen name="EmployeeTaskDetailScreen" component={EmployeeTaskDetailScreen} />

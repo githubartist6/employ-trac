@@ -1,3 +1,4 @@
+
 const express = require("express");
 const router = express.Router();
 
@@ -23,18 +24,18 @@ router.get(
     leaveController.getAllLeaves
 );
 
-// Employee's own balance
+// Own leave balance
 router.get(
     "/balance",
     authenticateToken,
     leaveController.getLeaveBalance
 );
 
-// Admin: specific employee balance
+// Admin or employee (self): specific employee balance
 router.get(
     "/balance/:employeeId",
     authenticateToken,
-    adminOnly,
+    adminOrSelf,
     leaveController.getLeaveBalanceForEmployee
 );
 
@@ -45,23 +46,23 @@ router.get(
     leaveController.getRecentLeavesForCurrentUser
 );
 
-// Admin: specific employee recent leaves
+// Admin or employee (self): recent leaves
 router.get(
     "/recent/:employeeId",
     authenticateToken,
-    adminOnly,
+    adminOrSelf,
     leaveController.getRecentLeaves
 );
 
-// Admin: specific employee's all leaves
+// Admin or employee (self): all leaves
 router.get(
     "/all/:employeeId",
     authenticateToken,
-    adminOnly,
+    adminOrSelf,
     leaveController.getLeavesByEmployee
 );
 
-// View a particular leave (admin or its owner)
+// View particular leave
 router.get(
     "/:id",
     authenticateToken,
@@ -97,7 +98,7 @@ router.delete(
     leaveController.deleteLeave
 );
 
-// Admin: appoint annual leave balance
+// Admin appoints annual leave balance
 router.put(
     "/appoint/:employeeId",
     authenticateToken,

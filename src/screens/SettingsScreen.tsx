@@ -1,19 +1,19 @@
-import React, { useState, useEffect } from "react";
+import React, { useState, useEffect, useRef } from "react";
 import {
   View,
   Text,
   ScrollView,
   TouchableOpacity,
   Switch,
-  ActivityIndicator,
   RefreshControl,
   TextInput,
   Alert,
   Image,
   Linking,
+  Animated,
 } from "react-native";
 import { CommonActions } from "@react-navigation/native";
-import { Bell, User, LogOut, Edit, Save, X } from "lucide-react-native";
+import { Bell, User, LogOut } from "lucide-react-native";
 import { useNavigation } from "@react-navigation/native";
 import { RootStackParamList } from "../navigation/AppNavigator";
 import { NativeStackNavigationProp } from "@react-navigation/native-stack";
@@ -35,6 +35,96 @@ interface ProfileData {
   profilePicture?: string;
 }
 
+const SkeletonBox = ({
+  className = "",
+  style,
+}: {
+  className?: string;
+  style?: any;
+}) => {
+  const opacity = useRef(new Animated.Value(0.35)).current;
+
+  useEffect(() => {
+    const loop = Animated.loop(
+      Animated.sequence([
+        Animated.timing(opacity, {
+          toValue: 0.85,
+          duration: 700,
+          useNativeDriver: true,
+        }),
+        Animated.timing(opacity, {
+          toValue: 0.35,
+          duration: 700,
+          useNativeDriver: true,
+        }),
+      ])
+    );
+    loop.start();
+    return () => loop.stop();
+  }, [opacity]);
+
+  return (
+    <Animated.View
+      style={[{ opacity }, style]}
+      className={`bg-gray-200 rounded-lg ${className}`}
+    />
+  );
+};
+
+const SettingsSkeleton = () => (
+  <ScrollView className="flex-1 bg-gray-50" showsVerticalScrollIndicator={false}>
+    <SafeAreaView
+      style={{ backgroundColor: "#7B61FF" }}
+      className="p-6 rounded-b-3xl shadow-sm"
+    >
+      <View className="items-center mb-4">
+        <SkeletonBox className="w-24 h-24 rounded-full mb-4 bg-white/30" />
+        <SkeletonBox className="w-40 h-7 mb-2 bg-white/30" />
+        <SkeletonBox className="w-28 h-4 mb-1 bg-white/25" />
+        <SkeletonBox className="w-24 h-4 bg-white/25" />
+      </View>
+      <View className="flex-row justify-around pt-4 border-t border-gray-100">
+        <View className="items-center">
+          <SkeletonBox className="w-14 h-6 mb-1 bg-white/30" />
+          <SkeletonBox className="w-12 h-3 bg-white/25" />
+        </View>
+        <View className="items-center">
+          <SkeletonBox className="w-10 h-6 mb-1 bg-white/30" />
+          <SkeletonBox className="w-16 h-3 bg-white/25" />
+        </View>
+        <View className="items-center">
+          <SkeletonBox className="w-10 h-6 mb-1 bg-white/30" />
+          <SkeletonBox className="w-12 h-3 bg-white/25" />
+        </View>
+      </View>
+    </SafeAreaView>
+
+    <View className="mt-6 px-4">
+      <View className="bg-white rounded-xl shadow-sm mb-6 p-4">
+        <SkeletonBox className="w-40 h-5 mb-4" />
+        <SkeletonBox className="w-full h-4 mb-3" />
+        <SkeletonBox className="w-4/5 h-4 mb-3" />
+        <SkeletonBox className="w-3/5 h-4" />
+      </View>
+
+      <View className="bg-white rounded-xl shadow-sm mb-6 p-4">
+        <SkeletonBox className="w-32 h-5 mb-4" />
+        <SkeletonBox className="w-full h-4 mb-3" />
+        <SkeletonBox className="w-full h-4" />
+      </View>
+
+      <View className="bg-white rounded-xl shadow-sm mb-6 p-4">
+        <SkeletonBox className="w-36 h-5 mb-3" />
+        <SkeletonBox className="w-full h-4" />
+      </View>
+
+      <View className="bg-white rounded-xl shadow-sm p-4 mb-6 items-center">
+        <SkeletonBox className="w-20 h-5" />
+      </View>
+    </View>
+  </ScrollView>
+);
+
 const SettingsScreen = () => {
   const navigation =
     useNavigation<NativeStackNavigationProp<RootStackParamList>>();
@@ -49,7 +139,7 @@ const SettingsScreen = () => {
     useState<ProfileData | null>(null);
   const [selectedImage, setSelectedImage] = useState<string | null>(null);
   const [leaveUsed, setLeaveUsed] = useState(0);
-  const [attendancePercent, setAttendancePercent] = useState(0);
+  const [attendanceDays, setAttendanceDays] = useState(0);
   const [pendingTasks, setPendingTasks] = useState(0);
 
   const fetchProfile = async (isRefreshing = false) => {
@@ -98,7 +188,7 @@ const SettingsScreen = () => {
     }
   };
 
-  const fetchAttendancePercent = async () => {
+  const fetchAttendanceDays = async () => {
     try {
       const token = await AsyncStorage.getItem("token");
       if (token) {
@@ -114,18 +204,11 @@ const SettingsScreen = () => {
             headers: { Authorization: `Bearer ${token}` },
           }
         );
-        const attendances = response.data.data;
-        const totalDays = new Date(
-          now.getFullYear(),
-          now.getMonth() + 1,
-          0
-        ).getDate();
+        const attendances = response.data.data || [];
         const presentDays = attendances.filter(
           (att: any) => att.status === "present"
         ).length;
-        const percent =
-          totalDays > 0 ? Math.round((presentDays / totalDays) * 100) : 0;
-        setAttendancePercent(percent);
+        setAttendanceDays(presentDays);
       }
     } catch (error) {
       console.error("Error fetching attendance:", error);
@@ -136,10 +219,13 @@ const SettingsScreen = () => {
     try {
       const token = await AsyncStorage.getItem("token");
       if (token) {
-        const response = await axios.get(`https://employ-trac.onrender.com/tasks/my`, {
-          headers: { Authorization: `Bearer ${token}` },
-        });
-        const tasks = response.data;
+        const response = await axios.get(
+          `https://employ-trac.onrender.com/tasks/my`,
+          {
+            headers: { Authorization: `Bearer ${token}` },
+          }
+        );
+        const tasks = response.data || [];
         const pending = tasks.filter(
           (task: any) =>
             task.status === "To Do" || task.status === "In Progress"
@@ -154,7 +240,7 @@ const SettingsScreen = () => {
   useEffect(() => {
     fetchProfile();
     fetchLeaveBalance();
-    fetchAttendancePercent();
+    fetchAttendanceDays();
     fetchPendingTasks();
   }, []);
 
@@ -172,11 +258,8 @@ const SettingsScreen = () => {
   const togglePushNotifications = () =>
     setPushNotifications((previousState) => !previousState);
 
- const handleLogout = () => {
-  Alert.alert(
-    "Logout",
-    "Are you sure you want to logout?",
-    [
+  const handleLogout = () => {
+    Alert.alert("Logout", "Are you sure you want to logout?", [
       {
         text: "Cancel",
         style: "cancel",
@@ -205,14 +288,13 @@ const SettingsScreen = () => {
           }
         },
       },
-    ]
-  );
-};
+    ]);
+  };
 
   const onRefresh = () => {
     fetchProfile(true);
     fetchLeaveBalance();
-    fetchAttendancePercent();
+    fetchAttendanceDays();
     fetchPendingTasks();
   };
 
@@ -227,7 +309,6 @@ const SettingsScreen = () => {
   };
 
   const selectImage = async () => {
-    // Request permission to access media library
     const permissionResult =
       await ImagePicker.requestMediaLibraryPermissionsAsync();
     if (permissionResult.granted === false) {
@@ -292,27 +373,22 @@ const SettingsScreen = () => {
         Alert.alert("Success", "Profile updated successfully");
       }
     } catch (error: any) {
-  if (error.response?.status === 403) {
-  Alert.alert(
-    "Permission Denied",
-    "Only Admin can do this.",
-    [
-      {
-        text: "OK",
-        onPress: () => {
-          setIsEditing(false);
-        },
-      },
-    ]
-  );
-} else {
-  Alert.alert(
-    "Update Failed",
-    error.response?.data?.message || "Failed to update profile."
-  );
-}
-
-}
+      if (error.response?.status === 403) {
+        Alert.alert("Permission Denied", "Only Admin can do this.", [
+          {
+            text: "OK",
+            onPress: () => {
+              setIsEditing(false);
+            },
+          },
+        ]);
+      } else {
+        Alert.alert(
+          "Update Failed",
+          error.response?.data?.message || "Failed to update profile."
+        );
+      }
+    }
   };
 
   const handleCall = (phone?: string) => {
@@ -331,7 +407,6 @@ const SettingsScreen = () => {
     if (url) {
       Linking.openURL(url);
     } else if (profileData?.address) {
-      // Fallback to search for the address in maps
       const encodedAddress = encodeURIComponent(profileData.address);
       Linking.openURL(
         `https://www.google.com/maps/search/?api=1&query=${encodedAddress}`
@@ -340,18 +415,16 @@ const SettingsScreen = () => {
   };
 
   if (loading) {
-    return (
-      <View className="flex-1 justify-center items-center bg-gray-50">
-        <ActivityIndicator size="large" color="#2196F3" />
-        <Text className="mt-4 text-gray-600">Loading profile...</Text>
-      </View>
-    );
+    return <SettingsSkeleton />;
   }
 
   return (
     <ScrollView
       className="flex-1 bg-gray-50"
       showsVerticalScrollIndicator={false}
+      refreshControl={
+        <RefreshControl refreshing={refreshing} onRefresh={onRefresh} />
+      }
     >
       {/* Profile Header */}
       <SafeAreaView
@@ -381,13 +454,13 @@ const SettingsScreen = () => {
         <View className="flex-row justify-around pt-4 border-t border-gray-100">
           <View className="items-center">
             <Text className="text-lg font-semibold text-white">
-              {leaveUsed}
+              {leaveUsed} {leaveUsed === 1 ? "Day" : "Days"}
             </Text>
             <Text className="text-white text-sm">Leaves</Text>
           </View>
           <View className="items-center">
             <Text className="text-lg font-semibold text-white">
-              {attendancePercent}%
+              {attendanceDays}
             </Text>
             <Text className="text-white text-sm">Attendance</Text>
           </View>

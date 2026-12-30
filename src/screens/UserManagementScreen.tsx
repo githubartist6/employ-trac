@@ -1,5 +1,4 @@
-
-import React, { useState, useEffect, useCallback } from "react";
+import React, { useState, useEffect, useCallback, useMemo } from "react";
 import {
   View,
   Text,
@@ -9,6 +8,8 @@ import {
   Alert,
   ActivityIndicator,
   RefreshControl,
+  StatusBar,
+  TextInput,
 } from "react-native";
 import {
   ChevronLeft,
@@ -17,8 +18,11 @@ import {
   Edit,
   Trash2,
   Shield,
+  Search,
+  X,
 } from "lucide-react-native";
-import { SafeAreaView } from "react-native-safe-area-context";
+import { useSafeAreaInsets } from "react-native-safe-area-context";
+import * as Haptics from "expo-haptics";
 import { useNavigation } from "@react-navigation/native";
 import { NativeStackNavigationProp } from "@react-navigation/native-stack";
 import { RootStackParamList } from "../navigation/AppNavigator";
@@ -35,17 +39,43 @@ interface User {
 
 const API_URL = "https://employ-trac.onrender.com";
 
+const COLORS = {
+  navy: "#263B80",
+  purple: "#7B61FF",
+  violet: "#5B3BFF",
+  blue: "#4F6BED",
+  background: "#F4F6FC",
+  lavender: "#EEF0FF",
+  text: "#263247",
+  muted: "#8791A5",
+  border: "#E8ECF4",
+  green: "#15803D",
+  red: "#DC5454",
+};
+
+const getInitials = (name?: string) => {
+  if (!name) return "?";
+  const parts = name.trim().split(/\s+/);
+  return parts.length === 1
+    ? parts[0].slice(0, 2).toUpperCase()
+    : (parts[0][0] + parts[parts.length - 1][0]).toUpperCase();
+};
+
 const UserManagementScreen = () => {
+  const insets = useSafeAreaInsets();
   const navigation =
     useNavigation<NativeStackNavigationProp<RootStackParamList>>();
 
   const [users, setUsers] = useState<User[]>([]);
   const [loading, setLoading] = useState(true);
   const [refreshing, setRefreshing] = useState(false);
+  const [searchQuery, setSearchQuery] = useState("");
+  const [roleFilter, setRoleFilter] = useState<"all" | "employee" | "other">(
+    "all"
+  );
 
   const fetchUsers = async () => {
     try {
-      // Admin login token
       const token = await AsyncStorage.getItem("token");
 
       if (!token) {
@@ -85,21 +115,53 @@ const UserManagementScreen = () => {
   }, []);
 
   const onRefresh = useCallback(() => {
+    Haptics.selectionAsync();
     setRefreshing(true);
     fetchUsers();
   }, []);
 
+  const employeeCount = useMemo(
+    () => users.filter((u) => u.role?.toLowerCase() === "employee").length,
+    [users]
+  );
+
+  const otherRolesCount = useMemo(
+    () => users.filter((u) => u.role?.toLowerCase() !== "employee").length,
+    [users]
+  );
+
+  const filteredUsers = useMemo(() => {
+    const q = searchQuery.trim().toLowerCase();
+    return users.filter((u) => {
+      const isEmployee = u.role?.toLowerCase() === "employee";
+      if (roleFilter === "employee" && !isEmployee) return false;
+      if (roleFilter === "other" && isEmployee) return false;
+
+      if (!q) return true;
+      return (
+        String(u.name || "").toLowerCase().includes(q) ||
+        String(u.email || "").toLowerCase().includes(q) ||
+        String(u.role || "").toLowerCase().includes(q) ||
+        String(u.department || "").toLowerCase().includes(q) ||
+        String(u.position || "").toLowerCase().includes(q)
+      );
+    });
+  }, [users, searchQuery, roleFilter]);
+
   const handleAddUser = () => {
+    Haptics.selectionAsync();
     Alert.alert("Add User", "Please use the existing employee creation screen.");
   };
 
- const handleEditUser = (user: User) => {
-  navigation.navigate("EmployeeDetails", {
-    employeeId: user._id,
-  });
-};
+  const handleEditUser = (user: User) => {
+    Haptics.selectionAsync();
+    navigation.navigate("EmployeeDetails", {
+      employeeId: user._id,
+    });
+  };
 
   const handleDeleteUser = (user: User) => {
+    Haptics.selectionAsync();
     Alert.alert(
       "Delete User",
       `Are you sure you want to delete ${user.name}?`,
@@ -117,16 +179,13 @@ const UserManagementScreen = () => {
                 return;
               }
 
-              const response = await fetch(
-                `${API_URL}/employee/${user._id}`,
-                {
-                  method: "DELETE",
-                  headers: {
-                    Authorization: `Bearer ${token}`,
-                    "Content-Type": "application/json",
-                  },
-                }
-              );
+              const response = await fetch(`${API_URL}/employee/${user._id}`, {
+                method: "DELETE",
+                headers: {
+                  Authorization: `Bearer ${token}`,
+                  "Content-Type": "application/json",
+                },
+              });
 
               const result = await response.json();
 
@@ -138,6 +197,9 @@ const UserManagementScreen = () => {
                 previousUsers.filter((u) => u._id !== user._id)
               );
 
+              Haptics.notificationAsync(
+                Haptics.NotificationFeedbackType.Success
+              );
               Alert.alert("Success", "Employee deleted successfully.");
             } catch (error: any) {
               Alert.alert(
@@ -151,148 +213,355 @@ const UserManagementScreen = () => {
     );
   };
 
-  const renderUserItem = ({ item }: { item: User }) => (
-    <View className="bg-white rounded-lg shadow-sm p-4 mb-3">
-      <View className="flex-row items-center justify-between">
-        <View className="flex-row items-center flex-1 mr-2">
-          <View className="w-12 h-12 rounded-full bg-blue-100 items-center justify-center mr-3">
-            <User size={24} color="#2196F3" />
+  const renderUserItem = ({ item }: { item: User }) => {
+    const isEmployee = item.role?.toLowerCase() === "employee";
+
+    return (
+      <View
+        className="bg-white rounded-2xl p-4 mb-3"
+        style={{ borderWidth: 1, borderColor: COLORS.border }}
+      >
+        <View className="flex-row items-center justify-between">
+          <View className="flex-row items-center flex-1 mr-2">
+            <View
+              className="w-12 h-12 rounded-2xl items-center justify-center mr-3"
+              style={{
+                backgroundColor: isEmployee ? COLORS.lavender : "#F3EEFF",
+              }}
+            >
+              <Text
+                className="text-sm font-bold"
+                style={{ color: isEmployee ? COLORS.navy : COLORS.purple }}
+              >
+                {getInitials(item.name)}
+              </Text>
+            </View>
+
+            <View className="flex-1">
+              <Text
+                className="text-base font-bold"
+                style={{ color: COLORS.text }}
+                numberOfLines={1}
+              >
+                {item.name}
+              </Text>
+
+              <Text
+                className="text-xs mt-0.5"
+                style={{ color: COLORS.muted }}
+                numberOfLines={1}
+              >
+                {item.email}
+              </Text>
+
+              <View className="flex-row items-center flex-wrap mt-2">
+                <View
+                  className="px-2.5 py-0.5 rounded-full mr-2"
+                  style={{
+                    backgroundColor: isEmployee ? COLORS.lavender : "#F0EDFF",
+                  }}
+                >
+                  <Text
+                    className="text-[11px] font-bold capitalize"
+                    style={{
+                      color: isEmployee ? COLORS.navy : COLORS.purple,
+                    }}
+                  >
+                    {item.role || "User"}
+                  </Text>
+                </View>
+
+                {item.position ? (
+                  <Text
+                    className="text-xs"
+                    style={{ color: COLORS.muted }}
+                    numberOfLines={1}
+                  >
+                    {item.position}
+                  </Text>
+                ) : null}
+              </View>
+
+              {item.department ? (
+                <Text
+                  className="text-[11px] mt-1"
+                  style={{ color: COLORS.muted }}
+                  numberOfLines={1}
+                >
+                  Dept: {item.department}
+                </Text>
+              ) : null}
+            </View>
           </View>
 
-          <View className="flex-1">
-            <Text className="text-lg font-semibold text-gray-800">
-              {item.name}
-            </Text>
+          <View className="flex-row items-center">
+            <TouchableOpacity
+              onPress={() => handleEditUser(item)}
+              activeOpacity={0.75}
+              className="w-9 h-9 rounded-xl items-center justify-center mr-2"
+              style={{ backgroundColor: COLORS.lavender }}
+            >
+              <Edit size={16} color={COLORS.purple} />
+            </TouchableOpacity>
 
-            <Text className="text-gray-600" numberOfLines={1}>
-              {item.email}
-            </Text>
-
-            <Text className="text-sm text-blue-600 capitalize mt-1">
-              {item.role}
-            </Text>
-
-            {item.position ? (
-              <Text className="text-sm text-gray-500">
-                {item.position}
-              </Text>
-            ) : null}
-
-            {item.department ? (
-              <Text className="text-xs text-gray-400">
-                {item.department}
-              </Text>
-            ) : null}
+            <TouchableOpacity
+              onPress={() => handleDeleteUser(item)}
+              activeOpacity={0.75}
+              className="w-9 h-9 rounded-xl items-center justify-center"
+              style={{ backgroundColor: "#FDECEC" }}
+            >
+              <Trash2 size={16} color={COLORS.red} />
+            </TouchableOpacity>
           </View>
-        </View>
-
-        <View className="flex-row items-center">
-          <TouchableOpacity
-            onPress={() => handleEditUser(item)}
-            className="p-2 bg-blue-100 rounded-lg mr-2"
-          >
-            <Edit size={16} color="#2196F3" />
-          </TouchableOpacity>
-
-          <TouchableOpacity
-            onPress={() => handleDeleteUser(item)}
-            className="p-2 bg-red-100 rounded-lg"
-          >
-            <Trash2 size={16} color="#F44336" />
-          </TouchableOpacity>
         </View>
       </View>
-    </View>
-  );
+    );
+  };
 
   return (
-    <SafeAreaView className="flex-1 bg-gray-50">
-      <View className="flex-row items-center justify-between px-4 py-4 bg-white border-b border-gray-200">
-        <View className="flex-row items-center">
-          <TouchableOpacity onPress={() => navigation.goBack()}>
-            <ChevronLeft size={24} color="#2196F3" />
-          </TouchableOpacity>
+    <View className="flex-1" style={{ backgroundColor: COLORS.background }}>
+      <StatusBar barStyle="light-content" backgroundColor={COLORS.purple} />
 
-          <Text className="text-xl font-bold text-gray-800 ml-4">
-            User Management
-          </Text>
-        </View>
+      {/* Top Purple Inset Strip */}
+      <View
+        style={{
+          position: "absolute",
+          top: 0,
+          left: 0,
+          right: 0,
+          height: insets.top + 80,
+          backgroundColor: COLORS.purple,
+        }}
+      />
 
-        <TouchableOpacity
-          onPress={handleAddUser}
-          className="bg-blue-500 rounded-lg px-4 py-2"
-        >
-          <View className="flex-row items-center">
-            <Plus size={16} color="#FFFFFF" />
-            <Text className="text-white font-semibold ml-1">Add</Text>
+      {/* Curved Purple Header */}
+      <View
+        className="px-5 pb-5"
+        style={{
+          paddingTop: insets.top + 12,
+          backgroundColor: COLORS.purple,
+          borderBottomLeftRadius: 28,
+          borderBottomRightRadius: 28,
+          overflow: "hidden",
+        }}
+      >
+        <View className="flex-row items-center justify-between">
+          <View className="flex-row items-center flex-1 mr-3">
+            <TouchableOpacity
+              onPress={() => {
+                Haptics.selectionAsync();
+                navigation.goBack();
+              }}
+              activeOpacity={0.75}
+              className="w-10 h-10 rounded-xl items-center justify-center"
+              style={{ backgroundColor: "rgba(255,255,255,0.18)" }}
+            >
+              <ChevronLeft size={22} color="#FFFFFF" />
+            </TouchableOpacity>
+
+            <View className="ml-3.5 flex-1">
+              <Text className="text-xl font-bold text-white">
+                User Management
+              </Text>
+              <Text
+                className="text-xs mt-0.5"
+                style={{ color: "rgba(255,255,255,0.85)" }}
+              >
+                Roles, access & directory
+              </Text>
+            </View>
           </View>
-        </TouchableOpacity>
+
+          <TouchableOpacity
+            onPress={handleAddUser}
+            activeOpacity={0.8}
+            className="flex-row items-center px-3.5 py-2.5 rounded-xl"
+            style={{ backgroundColor: COLORS.navy }}
+          >
+            <Plus size={16} color="#FFFFFF" />
+            <Text className="text-white font-bold text-xs ml-1">Add</Text>
+          </TouchableOpacity>
+        </View>
       </View>
 
       <ScrollView
-        className="flex-1 px-4 py-4"
+        className="flex-1"
+        style={{ backgroundColor: COLORS.background }}
+        contentContainerStyle={{ padding: 18, paddingBottom: 36 }}
         showsVerticalScrollIndicator={false}
         refreshControl={
           <RefreshControl
             refreshing={refreshing}
             onRefresh={onRefresh}
+            tintColor={COLORS.purple}
           />
         }
       >
-        <View className="bg-white rounded-xl shadow-sm p-6 mb-6">
+        {/* User Overview */}
+        <View
+          className="bg-white rounded-2xl p-5 mb-5"
+          style={{ borderWidth: 1, borderColor: COLORS.border }}
+        >
           <View className="flex-row items-center mb-4">
-            <Shield size={24} color="#2196F3" />
-            <Text className="text-lg font-semibold text-gray-800 ml-3">
-              User Overview
-            </Text>
+            <View
+              className="w-10 h-10 rounded-xl items-center justify-center mr-3"
+              style={{ backgroundColor: COLORS.lavender }}
+            >
+              <Shield size={20} color={COLORS.purple} />
+            </View>
+            <View>
+              <Text className="text-base font-bold" style={{ color: COLORS.text }}>
+                User Overview
+              </Text>
+              <Text className="text-xs mt-0.5" style={{ color: COLORS.muted }}>
+                Workspace account summary
+              </Text>
+            </View>
           </View>
 
-          <View className="flex-row justify-around">
-            <View className="items-center">
-              <Text className="text-2xl font-bold text-gray-800">
+          <View className="flex-row">
+            <View
+              className="flex-1 rounded-xl p-3 mr-2 items-center"
+              style={{ backgroundColor: COLORS.lavender }}
+            >
+              <Text className="text-xl font-bold" style={{ color: COLORS.navy }}>
                 {users.length}
               </Text>
-              <Text className="text-gray-500 text-sm">Total Users</Text>
+              <Text className="text-[11px] mt-0.5" style={{ color: COLORS.muted }}>
+                Total Users
+              </Text>
             </View>
 
-            <View className="items-center">
-              <Text className="text-2xl font-bold text-green-600">
-                {users.filter((u) => u.role?.toLowerCase() === "employee").length}
+            <View
+              className="flex-1 rounded-xl p-3 mx-1 items-center"
+              style={{ backgroundColor: "#F3EEFF" }}
+            >
+              <Text
+                className="text-xl font-bold"
+                style={{ color: COLORS.purple }}
+              >
+                {employeeCount}
               </Text>
-              <Text className="text-gray-500 text-sm">Employees</Text>
+              <Text className="text-[11px] mt-0.5" style={{ color: COLORS.muted }}>
+                Employees
+              </Text>
             </View>
 
-            <View className="items-center">
-              <Text className="text-2xl font-bold text-blue-600">
-                {users.filter((u) => u.role?.toLowerCase() !== "employee").length}
+            <View
+              className="flex-1 rounded-xl p-3 ml-2 items-center"
+              style={{ backgroundColor: "#F6F7FB" }}
+            >
+              <Text className="text-xl font-bold" style={{ color: COLORS.text }}>
+                {otherRolesCount}
               </Text>
-              <Text className="text-gray-500 text-sm">Other Roles</Text>
+              <Text className="text-[11px] mt-0.5" style={{ color: COLORS.muted }}>
+                Other Roles
+              </Text>
             </View>
           </View>
         </View>
 
-        <View className="bg-white rounded-xl shadow-sm p-6 mb-6">
-          <Text className="text-lg font-semibold text-gray-800 mb-4">
-            Users List ({users.length})
-          </Text>
+        {/* Search & Filter */}
+        <View
+          className="bg-white rounded-2xl p-4 mb-5"
+          style={{ borderWidth: 1, borderColor: COLORS.border }}
+        >
+          <View
+            className="flex-row items-center rounded-xl px-3 mb-3"
+            style={{ backgroundColor: "#F5F6FA" }}
+          >
+            <Search size={18} color={COLORS.muted} />
+            <TextInput
+              value={searchQuery}
+              onChangeText={setSearchQuery}
+              placeholder="Search by name, email, or role..."
+              placeholderTextColor={COLORS.muted}
+              className="flex-1 py-2.5 px-2.5 text-sm"
+              style={{ color: COLORS.text }}
+            />
+            {searchQuery.length > 0 && (
+              <TouchableOpacity onPress={() => setSearchQuery("")}>
+                <X size={17} color={COLORS.muted} />
+              </TouchableOpacity>
+            )}
+          </View>
+
+          <View className="flex-row">
+            {[
+              { key: "all", label: "All" },
+              { key: "employee", label: "Employees" },
+              { key: "other", label: "Other Roles" },
+            ].map((tab) => {
+              const active = roleFilter === tab.key;
+              return (
+                <TouchableOpacity
+                  key={tab.key}
+                  onPress={() => {
+                    Haptics.selectionAsync();
+                    setRoleFilter(tab.key as any);
+                  }}
+                  className="mr-2 px-3.5 py-1.5 rounded-full"
+                  style={{
+                    backgroundColor: active ? COLORS.purple : COLORS.lavender,
+                  }}
+                >
+                  <Text
+                    className="text-xs font-semibold"
+                    style={{ color: active ? "#FFFFFF" : COLORS.navy }}
+                  >
+                    {tab.label}
+                  </Text>
+                </TouchableOpacity>
+              );
+            })}
+          </View>
+        </View>
+
+        {/* Users List */}
+        <View className="mb-4">
+          <View className="flex-row items-center justify-between mb-3 px-1">
+            <Text className="text-base font-bold" style={{ color: COLORS.text }}>
+              Users List ({filteredUsers.length})
+            </Text>
+          </View>
 
           {loading ? (
-            <View className="py-10 items-center">
-              <ActivityIndicator size="large" color="#2196F3" />
-              <Text className="text-gray-500 mt-3">
+            <View
+              className="bg-white rounded-2xl py-10 items-center"
+              style={{ borderWidth: 1, borderColor: COLORS.border }}
+            >
+              <ActivityIndicator size="large" color={COLORS.purple} />
+              <Text className="text-xs mt-3" style={{ color: COLORS.muted }}>
                 Loading users...
               </Text>
             </View>
-          ) : users.length === 0 ? (
-            <View className="py-10 items-center">
-              <User size={40} color="#9CA3AF" />
-              <Text className="text-gray-500 mt-3">
-                No users found.
+          ) : filteredUsers.length === 0 ? (
+            <View
+              className="bg-white rounded-2xl py-10 items-center px-5"
+              style={{ borderWidth: 1, borderColor: COLORS.border }}
+            >
+              <View
+                className="w-12 h-12 rounded-2xl items-center justify-center"
+                style={{ backgroundColor: COLORS.lavender }}
+              >
+                <User size={24} color={COLORS.purple} />
+              </View>
+              <Text
+                className="text-sm font-semibold mt-3"
+                style={{ color: COLORS.text }}
+              >
+                No users found
+              </Text>
+              <Text
+                className="text-xs mt-1 text-center"
+                style={{ color: COLORS.muted }}
+              >
+                Try clearing your search or switching role filters.
               </Text>
             </View>
           ) : (
             <FlatList
-              data={users}
+              data={filteredUsers}
               renderItem={renderUserItem}
               keyExtractor={(item) => item._id}
               showsVerticalScrollIndicator={false}
@@ -301,7 +570,7 @@ const UserManagementScreen = () => {
           )}
         </View>
       </ScrollView>
-    </SafeAreaView>
+    </View>
   );
 };
 

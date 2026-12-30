@@ -1,4 +1,3 @@
-
 import React, { useEffect, useState } from "react";
 import {
   View,
@@ -48,6 +47,30 @@ interface Notification {
 }
 
 const HIDDEN_NOTIFICATIONS_KEY = "user_hidden_notifications";
+
+const isAttendanceNotification = (item: Notification): boolean => {
+  const type = (item.type || "").toLowerCase();
+  const title = (item.title || "").toLowerCase();
+  const message = (item.message || "").toLowerCase();
+
+  return (
+    type.includes("attendance") ||
+    title.includes("check-in") ||
+    title.includes("check in") ||
+    title.includes("check-out") ||
+    title.includes("check out") ||
+    title.includes("attendance") ||
+    message.includes("checked in") ||
+    message.includes("checked out")
+  );
+};
+
+const getHiddenKey = async () => {
+  const userId = await AsyncStorage.getItem("userId");
+  return userId
+    ? `${HIDDEN_NOTIFICATIONS_KEY}_${userId}`
+    : HIDDEN_NOTIFICATIONS_KEY;
+};
 
 const timeAgo = (isoDate: string) => {
   const date = new Date(isoDate);
@@ -109,9 +132,11 @@ const NotificationScreen = () => {
     fetchNotifications();
   }, []);
 
+  // Load user-specific hidden notification IDs
   const loadHiddenNotifications = async (): Promise<string[]> => {
     try {
-      const saved = await AsyncStorage.getItem(HIDDEN_NOTIFICATIONS_KEY);
+      const key = await getHiddenKey();
+      const saved = await AsyncStorage.getItem(key);
 
       if (saved) {
         const parsed = JSON.parse(saved);
@@ -122,13 +147,14 @@ const NotificationScreen = () => {
         }
       }
 
+      setHiddenNotifications([]);
       return [];
-    } catch (error) {
-      console.log("Error loading hidden notifications:", error);
+    } catch {
       return [];
     }
   };
 
+  // Fetch notifications (excluding attendance)
   const fetchNotifications = async (isRefreshing = false) => {
     try {
       if (isRefreshing) setRefreshing(true);
@@ -137,7 +163,10 @@ const NotificationScreen = () => {
       const userId = await AsyncStorage.getItem("userId");
 
       if (!token || !userId) {
-        Alert.alert("Error", "Authentication required. Please login again.");
+        Alert.alert(
+          "Error",
+          "Authentication required. Please login again."
+        );
         return;
       }
 
@@ -160,12 +189,16 @@ const NotificationScreen = () => {
       const hiddenIds = await loadHiddenNotifications();
 
       const allNotifications: Notification[] =
-        data.notifications || [];
+        data.notifications || data.data || (Array.isArray(data) ? data : []);
 
       setNotifications(
-        allNotifications.filter(item => !hiddenIds.includes(item._id))
+        allNotifications.filter(
+          item =>
+            !hiddenIds.includes(item._id) &&
+            !isAttendanceNotification(item)
+        )
       );
-    } catch (error) {
+    } catch {
       Alert.alert("Error", "Failed to load notifications");
     } finally {
       if (isRefreshing) setRefreshing(false);
@@ -173,43 +206,41 @@ const NotificationScreen = () => {
     }
   };
 
+  // Mark notification as read
   const markAsRead = async (notificationId: string) => {
-    try {
-      const token = await AsyncStorage.getItem("token");
+  try {
+    const id = String(notificationId);
+    const token = await AsyncStorage.getItem("token");
+    if (!token) return;
 
-      if (!token) return;
-
-      const response = await fetch(
-        `https://employ-trac.onrender.com/notifications/${notificationId}/read`,
-        {
-          method: "PUT",
-          headers: {
-            Authorization: `Bearer ${token}`,
-            "Content-Type": "application/json",
-          },
-        }
-      );
-
-      if (!response.ok) {
-        throw new Error("Failed to mark notification as read");
+    const response = await fetch(
+      `https://employ-trac.onrender.com/notifications/${id}/read`,
+      {
+        method: "PUT",
+        headers: {
+          Authorization: `Bearer ${token}`,
+          "Content-Type": "application/json",
+        },
       }
+    );
 
-      setNotifications(prev =>
-        prev.map(n =>
-          n._id === notificationId ? { ...n, isRead: true } : n
-        )
-      );
-
-      setSelectedNotification(prev =>
-        prev?._id === notificationId
-          ? { ...prev, isRead: true }
-          : prev
-      );
-    } catch (error) {
-      console.log("Mark as read error:", error);
+    if (!response.ok) {
+      throw new Error(`Status ${response.status}`);
     }
-  };
 
+    setNotifications((prev) =>
+      prev.map((n) => (String(n._id) === id ? { ...n, isRead: true } : n))
+    );
+
+    setSelectedNotification((prev) =>
+      prev && String(prev._id) === id ? { ...prev, isRead: true } : prev
+    );
+  } catch (error) {
+    console.log("Mark as read failed:", error);
+  }
+};
+
+  // Open notification details
   const openNotification = (item: Notification) => {
     setSelectedNotification({
       ...item,
@@ -227,10 +258,11 @@ const NotificationScreen = () => {
     }
   };
 
+  // Hide notification for current user only
   const hideNotification = (notificationId: string) => {
     Alert.alert(
       "Delete Notification",
-      "This notification will be hidden from your app. It will remain saved in the database.",
+      "This notification will be hidden from your app.",
       [
         { text: "Cancel", style: "cancel" },
         {
@@ -238,12 +270,13 @@ const NotificationScreen = () => {
           style: "destructive",
           onPress: async () => {
             try {
+              const key = await getHiddenKey();
               const updatedHiddenIds = [
                 ...new Set([...hiddenNotifications, notificationId]),
               ];
 
               await AsyncStorage.setItem(
-                HIDDEN_NOTIFICATIONS_KEY,
+                key,
                 JSON.stringify(updatedHiddenIds)
               );
 
@@ -254,7 +287,7 @@ const NotificationScreen = () => {
               );
 
               setSelectedNotification(null);
-            } catch (error) {
+            } catch {
               Alert.alert(
                 "Error",
                 "Unable to hide notification. Please try again."
@@ -266,6 +299,7 @@ const NotificationScreen = () => {
     );
   };
 
+  // Notification colors
   const getNotificationColor = (type: string, metadata?: any) => {
     if (metadata?.status === "approved") return "#16A34A";
     if (metadata?.status === "rejected") return "#DC2626";
@@ -273,6 +307,7 @@ const NotificationScreen = () => {
     return "#7B61FF";
   };
 
+  // Notification icons
   const getNotificationIcon = (
     type: string,
     metadata?: any,
@@ -302,6 +337,7 @@ const NotificationScreen = () => {
       )
     : [];
 
+  // Notification card
   const renderNotification = ({ item }: { item: Notification }) => {
     const borderColor = getNotificationColor(item.type, item.metadata);
 
@@ -419,6 +455,7 @@ const NotificationScreen = () => {
     <View className="flex-1 bg-slate-50">
       <StatusBar barStyle="light-content" backgroundColor="#7B61FF" />
 
+      {/* Header */}
       <View className="rounded-b-[30px] bg-[#7B61FF] px-5 pb-9">
         <SafeAreaView edges={["top"]}>
           <View className="mt-2 flex-row items-center justify-between">
@@ -470,6 +507,7 @@ const NotificationScreen = () => {
         </SafeAreaView>
       </View>
 
+      {/* Notification List */}
       {notifications.length === 0 ? (
         <View className="flex-1 items-center justify-center px-7">
           <View className="mb-5 h-28 w-28 items-center justify-center rounded-3xl bg-violet-100">
@@ -516,6 +554,7 @@ const NotificationScreen = () => {
         />
       )}
 
+      {/* Notification Details Bottom Sheet */}
       <Modal
         visible={!!selectedNotification}
         transparent

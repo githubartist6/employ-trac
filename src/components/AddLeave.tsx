@@ -31,7 +31,11 @@ const AddLeave: React.FC<AddLeaveProps> = ({
               <X size={20} color="#666" />
             </TouchableOpacity>
           </View>
-          <NewLeaveApplication employeeId={employeeId} />
+
+          <NewLeaveApplication
+            employeeId={employeeId}
+            onSuccess={onClose}
+          />
         </View>
       </View>
     </Modal>

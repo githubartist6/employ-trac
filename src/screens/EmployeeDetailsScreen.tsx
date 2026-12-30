@@ -1,4 +1,4 @@
-import React, { useState, useEffect } from "react";
+import React, { useState, useEffect, useMemo, useRef } from "react";
 import {
   View,
   Text,
@@ -11,7 +11,10 @@ import {
   ActivityIndicator,
   Alert,
   RefreshControl,
+  Linking,
 } from "react-native";
+import { SafeAreaView } from "react-native-safe-area-context";
+import MapView, { Marker, Polyline } from "react-native-maps";
 
 import {
   ArrowLeft,
@@ -25,6 +28,13 @@ import {
   X,
   Clock,
   CalendarDays,
+  Navigation,
+  Receipt,
+  CheckSquare,
+  ChevronRight,
+  Route,
+  User,
+  RefreshCw,
 } from "lucide-react-native";
 
 import * as ImagePicker from "expo-image-picker";
@@ -32,10 +42,74 @@ import { useNavigation, useRoute } from "@react-navigation/native";
 import AsyncStorage from "@react-native-async-storage/async-storage";
 
 const API_URL = "https://employ-trac.onrender.com";
+const CACHE_PREFIX = "employee_details_cache_";
+
+interface LocationEntry {
+  id: string;
+  type: "check-in" | "check-out" | "tracking" | "latest";
+  label: string;
+  latitude: number;
+  longitude: number;
+  address: string;
+  timestamp: string;
+  dateKey: string;
+}
+
+type SectionName =
+  | "attendance"
+  | "leaves"
+  | "reimbursements"
+  | "tasks";
+
+const toLocalDateKey = (input?: string | Date) => {
+  if (!input) return "";
+
+  const date = typeof input === "string" ? new Date(input) : input;
+
+  if (Number.isNaN(date.getTime())) return "";
+
+  const year = date.getFullYear();
+  const month = String(date.getMonth() + 1).padStart(2, "0");
+  const day = String(date.getDate()).padStart(2, "0");
+
+  return `${year}-${month}-${day}`;
+};
+
+const toCoord = (value: any): number | null => {
+  if (value === null || value === undefined || value === "") {
+    return null;
+  }
+
+  const number = Number(value);
+
+  return Number.isFinite(number) ? number : null;
+};
+
+const extractArray = (payload: any): any[] => {
+  if (Array.isArray(payload)) return payload;
+  if (Array.isArray(payload?.data)) return payload.data;
+  if (Array.isArray(payload?.data?.data)) return payload.data.data;
+  if (Array.isArray(payload?.tasks)) return payload.tasks;
+  if (Array.isArray(payload?.items)) return payload.items;
+
+  return [];
+};
+
+const safeJson = async (response: Response) => {
+  try {
+    return await response.json();
+  } catch {
+    return null;
+  }
+};
 
 const EmployeeDetailsScreen = () => {
   const navigation = useNavigation();
   const route = useRoute();
+  const mapRef = useRef<MapView | null>(null);
+
+  const employeeId = (route.params as any)?.employeeId;
+  const cacheKey = `${CACHE_PREFIX}${employeeId || "my_profile"}`;
 
   const [isEditing, setIsEditing] = useState(false);
   const [isAdmin, setIsAdmin] = useState(false);
@@ -52,16 +126,102 @@ const EmployeeDetailsScreen = () => {
   const [recentReimbursements, setRecentReimbursements] = useState<any[]>([]);
   const [recentTasks, setRecentTasks] = useState<any[]>([]);
 
-  const employeeId = (route.params as any)?.employeeId;
+  const [sectionErrors, setSectionErrors] = useState<
+    Record<SectionName, boolean>
+  >({
+    attendance: false,
+    leaves: false,
+    reimbursements: false,
+    tasks: false,
+  });
 
-  // Decode JWT role
+  // ----------------------------------------------------
+  // CACHE
+  // ----------------------------------------------------
+
+  const saveCache = async (key: string, value: any) => {
+    try {
+      await AsyncStorage.setItem(
+        `${cacheKey}_${key}`,
+        JSON.stringify(value)
+      );
+    } catch (error) {
+      console.log("Cache save error:", error);
+    }
+  };
+
+  const restoreCache = async (): Promise<boolean> => {
+    try {
+      const keys = [
+        "profile",
+        "attendance",
+        "leaves",
+        "reimbursements",
+        "tasks",
+      ];
+
+      const values = await Promise.all(
+        keys.map((key) =>
+          AsyncStorage.getItem(`${cacheKey}_${key}`)
+        )
+      );
+
+      let hasCachedProfile = false;
+
+      if (values[0]) {
+        const profile = JSON.parse(values[0]);
+        setEmployeeData(profile);
+        setOriginalData({ ...profile });
+        hasCachedProfile = true;
+      }
+
+      if (values[1]) {
+        setAttendanceData(JSON.parse(values[1]));
+      }
+
+      if (values[2]) {
+        setRecentLeaves(JSON.parse(values[2]));
+      }
+
+      if (values[3]) {
+        setRecentReimbursements(JSON.parse(values[3]));
+      }
+
+      if (values[4]) {
+        setRecentTasks(JSON.parse(values[4]));
+      }
+
+      if (hasCachedProfile) {
+        setLoading(false);
+      }
+
+      return hasCachedProfile;
+    } catch (error) {
+      console.log("Cache restore error:", error);
+      return false;
+    }
+  };
+
+  // ----------------------------------------------------
+  // JWT / ROLE
+  // ----------------------------------------------------
+
   const decodeJWT = (token: string) => {
     try {
       const payload = token.split(".")[1];
       const base64 = payload.replace(/-/g, "+").replace(/_/g, "/");
-      return JSON.parse(atob(base64));
-    } catch (error) {
-      console.error("Error decoding JWT:", error);
+
+      const padded = base64.padEnd(
+        base64.length + ((4 - (base64.length % 4)) % 4),
+        "="
+      );
+
+      if (typeof atob === "function") {
+        return JSON.parse(atob(padded));
+      }
+
+      return null;
+    } catch {
       return null;
     }
   };
@@ -78,25 +238,42 @@ const EmployeeDetailsScreen = () => {
       const decoded = decodeJWT(token);
 
       const admin =
-        decoded?.role === "admin" || decoded?.role === "superadmin";
+        decoded?.role === "admin" ||
+        decoded?.role === "superadmin";
 
       setIsAdmin(admin);
+
       return admin;
-    } catch (error) {
-      console.error("Error checking user role:", error);
+    } catch {
       setIsAdmin(false);
       return false;
     }
   };
 
-  // Fetch employee details
+  // ----------------------------------------------------
+  // ERROR STATE
+  // ----------------------------------------------------
+
+  const setSectionError = (
+    section: SectionName,
+    hasError: boolean
+  ) => {
+    setSectionErrors((previous) => ({
+      ...previous,
+      [section]: hasError,
+    }));
+  };
+
+  // ----------------------------------------------------
+  // FETCH EMPLOYEE
+  // ----------------------------------------------------
+
   const fetchEmployeeData = async () => {
     try {
       const token = await AsyncStorage.getItem("token");
 
       if (!token) {
-        Alert.alert("Session Expired", "Please login again.");
-        return;
+        throw new Error("Please login again.");
       }
 
       const url = employeeId
@@ -109,24 +286,43 @@ const EmployeeDetailsScreen = () => {
         },
       });
 
-      const data = await response.json();
+      const data = await safeJson(response);
 
-      if (!response.ok || !data.success) {
-        throw new Error(data.message || "Unable to load employee details.");
+      if (!response.ok || data?.success === false) {
+        throw new Error(
+          data?.message || "Unable to load employee details."
+        );
       }
 
-      setEmployeeData(data.data);
-      setOriginalData({ ...data.data });
+      const profile = data?.data || data;
+
+      setEmployeeData(profile);
+      setOriginalData({ ...profile });
+
+      await saveCache("profile", profile);
     } catch (error: any) {
-      console.error("Error fetching employee data:", error);
-      Alert.alert("Error", error.message || "Failed to load employee data.");
+      console.error("Employee fetch error:", error);
+
+      if (!employeeData) {
+        Alert.alert(
+          "Error",
+          error?.message || "Failed to load employee data."
+        );
+      }
     }
   };
 
-  // Fetch attendance and approved leaves
+  // ----------------------------------------------------
+  // FETCH ATTENDANCE + APPROVED LEAVES
+  // ----------------------------------------------------
+
   const fetchAttendanceData = async () => {
     try {
       const token = await AsyncStorage.getItem("token");
+
+      if (!token) {
+        throw new Error("Please login again.");
+      }
 
       const attendanceUrl = employeeId
         ? `${API_URL}/attendance/employee/${employeeId}`
@@ -138,109 +334,209 @@ const EmployeeDetailsScreen = () => {
 
       const [attendanceResponse, leaveResponse] = await Promise.all([
         fetch(attendanceUrl, {
-          headers: { Authorization: `Bearer ${token}` },
+          headers: {
+            Authorization: `Bearer ${token}`,
+          },
         }),
         fetch(leaveUrl, {
-          headers: { Authorization: `Bearer ${token}` },
+          headers: {
+            Authorization: `Bearer ${token}`,
+          },
         }),
       ]);
 
-      const attendanceResult = await attendanceResponse.json();
-      const leaveResult = await leaveResponse.json();
+      const attendanceResult = await safeJson(attendanceResponse);
+      const leaveResult = await safeJson(leaveResponse);
 
-      let combinedData: any[] = [];
-
-      if (attendanceResult.success) {
-        combinedData = [...(attendanceResult.data || [])];
+      if (!attendanceResponse.ok) {
+        throw new Error(
+          attendanceResult?.message || "Unable to load attendance."
+        );
       }
 
-      if (leaveResult.success) {
-        (leaveResult.data || []).forEach((leave: any) => {
-          if (leave.status === "approved") {
-            const startDate = new Date(leave.startDate);
-            const endDate = new Date(leave.endDate);
+      let combinedData: any[] = [
+        ...extractArray(attendanceResult),
+      ];
 
-            for (
-              let d = new Date(startDate);
-              d <= endDate;
-              d.setDate(d.getDate() + 1)
-            ) {
-              combinedData.push({
-                date: d.toISOString().split("T")[0],
-                status: "on_leave",
-                leaveType: leave.leaveType,
-                day: d.toLocaleDateString(undefined, {
-                  weekday: "long",
-                }),
-                _id: `leave-${leave._id}-${d.toISOString().split("T")[0]}`,
-              });
-            }
+      if (leaveResponse.ok) {
+        extractArray(leaveResult).forEach((leave: any) => {
+          if (
+            String(leave?.status || "").toLowerCase() !== "approved"
+          ) {
+            return;
+          }
+
+          const start = new Date(leave.startDate);
+          const end = new Date(leave.endDate);
+
+          if (
+            Number.isNaN(start.getTime()) ||
+            Number.isNaN(end.getTime())
+          ) {
+            return;
+          }
+
+          const cursor = new Date(
+            start.getFullYear(),
+            start.getMonth(),
+            start.getDate()
+          );
+
+          const last = new Date(
+            end.getFullYear(),
+            end.getMonth(),
+            end.getDate()
+          );
+
+          let guard = 0;
+
+          while (cursor <= last && guard < 366) {
+            const key = toLocalDateKey(cursor);
+
+            combinedData.push({
+              date: key,
+              status: "on_leave",
+              leaveType: leave.leaveType,
+              _id: `leave-${leave._id || leave.id || "row"}-${key}`,
+            });
+
+            cursor.setDate(cursor.getDate() + 1);
+            guard++;
           }
         });
       }
 
       const sortedData = combinedData.sort(
         (a: any, b: any) =>
-          new Date(b.date || b.checkIn || b.createdAt).getTime() -
-          new Date(a.date || a.checkIn || a.createdAt).getTime()
+          new Date(
+            b?.date || b?.checkInTime || b?.createdAt || 0
+          ).getTime() -
+          new Date(
+            a?.date || a?.checkInTime || a?.createdAt || 0
+          ).getTime()
       );
 
       setAttendanceData(sortedData);
+      setSectionError("attendance", false);
+
+      await saveCache("attendance", sortedData);
     } catch (error) {
-      console.error("Error fetching attendance data:", error);
+      console.error("Error fetching attendance:", error);
+      setSectionError("attendance", true);
     }
   };
 
-  // Fetch recent leaves
+  // ----------------------------------------------------
+  // FETCH RECENT LEAVES
+  // ----------------------------------------------------
+
   const fetchRecentLeaves = async () => {
     try {
       const token = await AsyncStorage.getItem("token");
+
+      if (!token) {
+        throw new Error("Please login again.");
+      }
 
       const url = employeeId
         ? `${API_URL}/leave/recent/${employeeId}`
         : `${API_URL}/leave/recent`;
 
       const response = await fetch(url, {
-        headers: { Authorization: `Bearer ${token}` },
+        headers: {
+          Authorization: `Bearer ${token}`,
+        },
       });
 
-      const data = await response.json();
+      const data = await safeJson(response);
 
-      if (data.success) {
-        setRecentLeaves(data.data || []);
+      if (!response.ok) {
+        throw new Error(data?.message || "Unable to load leaves.");
       }
+
+      const list = extractArray(data).sort(
+        (a: any, b: any) =>
+          new Date(
+            b?.createdAt || b?.startDate || 0
+          ).getTime() -
+          new Date(
+            a?.createdAt || a?.startDate || 0
+          ).getTime()
+      );
+
+      setRecentLeaves(list);
+      setSectionError("leaves", false);
+
+      await saveCache("leaves", list);
     } catch (error) {
-      console.error("Error fetching recent leaves:", error);
+      console.error("Error fetching leaves:", error);
+      setSectionError("leaves", true);
     }
   };
 
-  // Fetch reimbursements
+  // ----------------------------------------------------
+  // FETCH REIMBURSEMENTS
+  // ----------------------------------------------------
+
   const fetchReimbursements = async () => {
     try {
       const token = await AsyncStorage.getItem("token");
+
+      if (!token) {
+        throw new Error("Please login again.");
+      }
 
       const url = employeeId
         ? `${API_URL}/reimburse/employee/${employeeId}`
         : `${API_URL}/reimburse/my`;
 
       const response = await fetch(url, {
-        headers: { Authorization: `Bearer ${token}` },
+        headers: {
+          Authorization: `Bearer ${token}`,
+        },
       });
 
-      const data = await response.json();
+      const data = await safeJson(response);
 
-      if (data.success) {
-        setRecentReimbursements((data.data || []).slice(0, 3));
+      if (!response.ok) {
+        throw new Error(
+          data?.message || "Unable to load reimbursements."
+        );
       }
+
+      const list = extractArray(data).sort(
+        (a: any, b: any) =>
+          new Date(
+            b?.createdAt || b?.startDate || 0
+          ).getTime() -
+          new Date(
+            a?.createdAt || a?.startDate || 0
+          ).getTime()
+      );
+
+      const recentList = list.slice(0, 3);
+
+      setRecentReimbursements(recentList);
+      setSectionError("reimbursements", false);
+
+      await saveCache("reimbursements", recentList);
     } catch (error) {
       console.error("Error fetching reimbursements:", error);
+      setSectionError("reimbursements", true);
     }
   };
 
-  // Fetch tasks
+  // ----------------------------------------------------
+  // FETCH TASKS
+  // ----------------------------------------------------
+
   const fetchTasks = async (adminStatus: boolean) => {
     try {
       const token = await AsyncStorage.getItem("token");
+
+      if (!token) {
+        throw new Error("Please login again.");
+      }
 
       let url = "";
 
@@ -250,59 +546,332 @@ const EmployeeDetailsScreen = () => {
         url = `${API_URL}/tasks/employee/${employeeId}`;
       } else {
         setRecentTasks([]);
+        setSectionError("tasks", false);
         return;
       }
 
       const response = await fetch(url, {
-        headers: { Authorization: `Bearer ${token}` },
+        headers: {
+          Authorization: `Bearer ${token}`,
+        },
       });
 
-      const data = await response.json();
+      const data = await safeJson(response);
 
-      if (response.ok) {
-        setRecentTasks(Array.isArray(data) ? data.slice(0, 3) : []);
+      if (!response.ok) {
+        throw new Error(data?.message || "Unable to load tasks.");
       }
+
+      const list = extractArray(data).sort(
+        (a: any, b: any) =>
+          new Date(
+            b?.createdAt || b?.dueDate || 0
+          ).getTime() -
+          new Date(
+            a?.createdAt || a?.dueDate || 0
+          ).getTime()
+      );
+
+      const recentList = list.slice(0, 3);
+
+      setRecentTasks(recentList);
+      setSectionError("tasks", false);
+
+      await saveCache("tasks", recentList);
     } catch (error) {
       console.error("Error fetching tasks:", error);
+      setSectionError("tasks", true);
     }
   };
 
-  // Load all screen data
-  const loadAllData = async (adminStatus: boolean) => {
-    setLoading(true);
+  // ----------------------------------------------------
+  // LOAD ALL DATA
+  // ----------------------------------------------------
 
-    await Promise.all([
-      fetchEmployeeData(),
-      fetchAttendanceData(),
-      fetchRecentLeaves(),
-      fetchReimbursements(),
-      fetchTasks(adminStatus),
-    ]);
+  const loadAllData = async (
+    adminStatus: boolean,
+    showLoader = true
+  ) => {
+    if (showLoader) {
+      setLoading(true);
+    }
 
-    setLoading(false);
+    try {
+      await Promise.all([
+        fetchEmployeeData(),
+        fetchAttendanceData(),
+        fetchRecentLeaves(),
+        fetchReimbursements(),
+        fetchTasks(adminStatus),
+      ]);
+    } finally {
+      if (showLoader) {
+        setLoading(false);
+      }
+    }
   };
 
-  // Initial loading
   useEffect(() => {
+    let mounted = true;
+
     const initialize = async () => {
+      const hasCache = await restoreCache();
+
+      if (!mounted) return;
+
       const adminStatus = await checkUserRole();
-      await loadAllData(adminStatus);
+
+      if (!mounted) return;
+
+      await loadAllData(adminStatus, !hasCache);
     };
 
     initialize();
-  }, []);
 
-  // Refresh screen
+    return () => {
+      mounted = false;
+    };
+  }, [employeeId]);
+
   const onRefresh = async () => {
     setRefreshing(true);
 
-    const adminStatus = await checkUserRole();
-    await loadAllData(adminStatus);
-
-    setRefreshing(false);
+    try {
+      const adminStatus = await checkUserRole();
+      await loadAllData(adminStatus, false);
+    } finally {
+      setRefreshing(false);
+    }
   };
 
-  // Select profile photo
+  // ----------------------------------------------------
+  // TODAY LOCATION ROUTE
+  // ----------------------------------------------------
+
+  const todayLocationRoute = useMemo(() => {
+    const todayKey = toLocalDateKey(new Date());
+
+    const todayRec = attendanceData.find(
+      (rec: any) =>
+        rec?.status !== "on_leave" &&
+        toLocalDateKey(rec?.date || rec?.createdAt) === todayKey
+    );
+
+    const points: LocationEntry[] = [];
+
+    if (!todayRec) {
+      return {
+        dateKey: todayKey,
+        points,
+        checkIn: null as LocationEntry | null,
+        checkOut: null as LocationEntry | null,
+      };
+    }
+
+    const pushPoint = (
+      loc: any,
+      type: LocationEntry["type"],
+      label: string,
+      fallbackTs?: string
+    ) => {
+      if (!loc) return;
+
+      const latitude = toCoord(loc.latitude);
+      const longitude = toCoord(loc.longitude);
+
+      if (latitude === null || longitude === null) return;
+
+      const timestamp =
+        loc.capturedAt ||
+        loc.receivedAt ||
+        fallbackTs ||
+        todayRec?.lastLocationUpdate ||
+        todayRec?.date ||
+        "";
+
+      points.push({
+        id: `${todayKey}-${type}-${points.length}-${latitude.toFixed(4)}`,
+        type,
+        label,
+        latitude,
+        longitude,
+        address:
+          loc.address ||
+          `${latitude.toFixed(4)}, ${longitude.toFixed(4)}`,
+        timestamp,
+        dateKey: todayKey,
+      });
+    };
+
+    pushPoint(
+      todayRec?.checkInLocation,
+      "check-in",
+      "Check-In",
+      todayRec?.checkInTime
+    );
+
+    if (Array.isArray(todayRec?.locationHistory)) {
+      todayRec.locationHistory.forEach((point: any, index: number) => {
+        pushPoint(
+          point,
+          "tracking",
+          `Trail #${index + 1}`,
+          point?.capturedAt
+        );
+      });
+    }
+
+    pushPoint(
+      todayRec?.checkOutLocation,
+      "check-out",
+      "Check-Out",
+      todayRec?.checkOutTime
+    );
+
+    if (points.length === 0 && todayRec?.location) {
+      pushPoint(
+        todayRec.location,
+        "latest",
+        "Latest",
+        todayRec?.lastLocationUpdate
+      );
+    }
+
+    const checkIn =
+      points.find((point) => point.type === "check-in") || null;
+
+    const checkOut =
+      [...points].reverse().find(
+        (point) => point.type === "check-out"
+      ) || null;
+
+    return {
+      dateKey: todayKey,
+      points,
+      checkIn,
+      checkOut,
+    };
+  }, [attendanceData]);
+
+  // ----------------------------------------------------
+  // RECENT LOCATIONS: ONLY TODAY CHECK-IN / CHECK-OUT
+  // ----------------------------------------------------
+
+  const recentLocations = useMemo<LocationEntry[]>(() => {
+    return todayLocationRoute.points
+      .filter(
+        (point) =>
+          point.type === "check-in" ||
+          point.type === "check-out"
+      )
+      .sort(
+        (a, b) =>
+          new Date(a.timestamp || 0).getTime() -
+          new Date(b.timestamp || 0).getTime()
+      );
+  }, [todayLocationRoute]);
+
+  // ----------------------------------------------------
+  // ATTENDANCE STATISTICS (DEDUPED BY DATE)
+  // ----------------------------------------------------
+
+  const attendanceStats = useMemo(() => {
+    const byDate = new Map<string, string>();
+
+    attendanceData.forEach((item, index) => {
+      const status = String(item?.status || "").toLowerCase();
+      const key =
+        toLocalDateKey(item?.date || item?.checkInTime || item?.createdAt) ||
+        `row-${index}`;
+
+      const existing = byDate.get(key);
+      if (!existing) {
+        byDate.set(key, status);
+        return;
+      }
+
+      // Approved leave overrides absent/unknown if merged on same date
+      if (status === "on_leave") {
+        byDate.set(key, "on_leave");
+      } else if (
+        existing !== "on_leave" &&
+        (status === "present" || status === "late")
+      ) {
+        byDate.set(key, status);
+      }
+    });
+
+    let present = 0;
+    let late = 0;
+    let absent = 0;
+    let onLeave = 0;
+
+    byDate.forEach((status) => {
+      if (status === "present") present += 1;
+      else if (status === "late") late += 1;
+      else if (status === "absent") absent += 1;
+      else if (status === "on_leave") onLeave += 1;
+    });
+
+    return {
+      present,
+      late,
+      absent,
+      onLeave,
+    };
+  }, [attendanceData]);
+
+  // ----------------------------------------------------
+  // MAP FIT
+  // ----------------------------------------------------
+
+  const fitTodayRoute = () => {
+    if (!mapRef.current || todayLocationRoute.points.length === 0) {
+      return;
+    }
+
+    const coordinates = todayLocationRoute.points.map((point) => ({
+      latitude: point.latitude,
+      longitude: point.longitude,
+    }));
+
+    if (coordinates.length === 1) {
+      mapRef.current.animateToRegion(
+        {
+          latitude: coordinates[0].latitude,
+          longitude: coordinates[0].longitude,
+          latitudeDelta: 0.015,
+          longitudeDelta: 0.015,
+        },
+        350
+      );
+
+      return;
+    }
+
+    mapRef.current.fitToCoordinates(coordinates, {
+      edgePadding: {
+        top: 45,
+        right: 45,
+        bottom: 45,
+        left: 45,
+      },
+      animated: true,
+    });
+  };
+
+  useEffect(() => {
+    if (todayLocationRoute.points.length > 0) {
+      const timer = setTimeout(fitTodayRoute, 300);
+
+      return () => clearTimeout(timer);
+    }
+  }, [todayLocationRoute.points]);
+
+  // ----------------------------------------------------
+  // IMAGE PICKER
+  // ----------------------------------------------------
+
   const pickProfileImage = async () => {
     if (!isAdmin || !isEditing) return;
 
@@ -328,13 +897,15 @@ const EmployeeDetailsScreen = () => {
       if (!result.canceled && result.assets.length > 0) {
         setSelectedImage(result.assets[0]);
       }
-    } catch (error) {
-      console.error("Image picker error:", error);
+    } catch {
       Alert.alert("Error", "Unable to select image.");
     }
   };
 
-  // Save employee details
+  // ----------------------------------------------------
+  // SAVE EMPLOYEE
+  // ----------------------------------------------------
+
   const handleSave = async () => {
     if (saving) return;
 
@@ -391,27 +962,41 @@ const EmployeeDetailsScreen = () => {
         body: formData,
       });
 
-      const result = await response.json();
+      const result = await safeJson(response);
 
-      if (!response.ok || !result.success) {
-        throw new Error(result.message || "Failed to update employee.");
+      if (!response.ok || result?.success === false) {
+        throw new Error(
+          result?.message || "Failed to update employee."
+        );
       }
 
-      setEmployeeData(result.data);
-      setOriginalData({ ...result.data });
+      const updated = result?.data || employeeData;
+
+      setEmployeeData(updated);
+      setOriginalData({ ...updated });
       setSelectedImage(null);
       setIsEditing(false);
 
-      Alert.alert("Success", "Employee details updated successfully.");
+      await saveCache("profile", updated);
+
+      Alert.alert(
+        "Success",
+        "Employee details updated successfully."
+      );
     } catch (error: any) {
-      console.error("Save employee error:", error);
-      Alert.alert("Error", error.message || "Something went wrong.");
+      Alert.alert(
+        "Error",
+        error?.message || "Something went wrong."
+      );
     } finally {
       setSaving(false);
     }
   };
 
-  // Cancel editing and restore original values
+  // ----------------------------------------------------
+  // CANCEL / UNSAVED CHANGES
+  // ----------------------------------------------------
+
   const handleCancel = () => {
     if (originalData) {
       setEmployeeData({ ...originalData });
@@ -421,15 +1006,84 @@ const EmployeeDetailsScreen = () => {
     setIsEditing(false);
   };
 
-  // Update input fields
+  const confirmDiscardChanges = () => {
+    Alert.alert(
+      "Discard Changes?",
+      "You have unsaved changes. Are you sure you want to leave without saving?",
+      [
+        {
+          text: "Keep Editing",
+          style: "cancel",
+        },
+        {
+          text: "Discard",
+          style: "destructive",
+          onPress: () => {
+            handleCancel();
+            navigation.goBack();
+          },
+        },
+      ]
+    );
+  };
+
+  const handleBack = () => {
+    if (isEditing) {
+      confirmDiscardChanges();
+      return;
+    }
+
+    navigation.goBack();
+  };
+
   const handleInputChange = (field: string, value: string) => {
-    setEmployeeData((prev: any) => ({
-      ...prev,
+    setEmployeeData((previous: any) => ({
+      ...previous,
       [field]: value,
     }));
   };
 
-  // Profile image URL
+  // ----------------------------------------------------
+  // CLICKABLE PHONE / EMAIL
+  // ----------------------------------------------------
+
+  const handleContact = async (
+    type: "phone" | "email",
+    value?: string
+  ) => {
+    const contactValue = String(value || "").trim();
+
+    if (!contactValue) {
+      Alert.alert(
+        "Unavailable",
+        type === "phone"
+          ? "Phone number is not available."
+          : "Email address is not available."
+      );
+      return;
+    }
+
+    const url =
+      type === "phone"
+        ? `tel:${contactValue.replace(/[^\d+]/g, "")}`
+        : `mailto:${contactValue}`;
+
+    try {
+      await Linking.openURL(url);
+    } catch {
+      Alert.alert(
+        "Unable to open",
+        type === "phone"
+          ? "Could not open the phone dialer."
+          : "Could not open the email application."
+      );
+    }
+  };
+
+  // ----------------------------------------------------
+  // PROFILE IMAGE
+  // ----------------------------------------------------
+
   const getProfileImage = () => {
     if (selectedImage?.uri) {
       return selectedImage.uri;
@@ -448,35 +1102,152 @@ const EmployeeDetailsScreen = () => {
     return "https://images.unsplash.com/photo-1494790108377-be9c29b29330?w=900&auto=format&fit=crop&q=60";
   };
 
-  const getStatusColor = (status: string) => {
-    switch (status) {
+  // ----------------------------------------------------
+  // STATUS BADGES
+  // ----------------------------------------------------
+
+  const getStatusBadgeClass = (status: string) => {
+    switch (String(status || "").toLowerCase()) {
       case "present":
-        return "#34D399";
+      case "approved":
+      case "completed":
+        return {
+          border: "border-l-blue-500",
+          pill: "bg-blue-50",
+          text: "text-blue-700",
+        };
+
       case "late":
-        return "#FBBF24";
+      case "pending":
+        return {
+          border: "border-l-amber-400",
+          pill: "bg-amber-50",
+          text: "text-amber-700",
+        };
+
       case "absent":
-        return "#F87171";
+      case "rejected":
+      case "cancelled":
+        return {
+          border: "border-l-red-500",
+          pill: "bg-red-50",
+          text: "text-red-700",
+        };
+
       case "on_leave":
-        return "#8B5CF6";
+        return {
+          border: "border-l-violet-500",
+          pill: "bg-violet-50",
+          text: "text-violet-700",
+        };
+
       default:
-        return "#9CA3AF";
+        return {
+          border: "border-l-slate-400",
+          pill: "bg-slate-100",
+          text: "text-slate-600",
+        };
     }
   };
 
-  const getStatusText = (status: string) => {
-    switch (status) {
-      case "present":
-        return "Present";
-      case "late":
-        return "Late";
-      case "absent":
-        return "Absent";
-      case "on_leave":
-        return "On Leave";
-      default:
-        return "Unknown";
+  // ----------------------------------------------------
+  // DATE / TIME FORMATTERS
+  // ----------------------------------------------------
+
+  const formatDateReadable = (iso?: string) => {
+    if (!iso) return "-";
+
+    const date = new Date(iso);
+
+    if (Number.isNaN(date.getTime())) {
+      return iso;
     }
+
+    return date.toLocaleDateString("en-IN", {
+      weekday: "short",
+      day: "numeric",
+      month: "short",
+      timeZone: "Asia/Kolkata",
+    });
   };
+
+  const formatTimeOnly = (timeStr?: string) => {
+    if (!timeStr) return "-";
+
+    if (
+      timeStr.includes("AM") ||
+      timeStr.includes("PM")
+    ) {
+      return timeStr;
+    }
+
+    if (/^\d{1,2}:\d{2}/.test(timeStr)) {
+      const [hourString, minuteString] = timeStr.split(":");
+
+      const hour = parseInt(hourString, 10);
+      const minute = parseInt(minuteString, 10);
+
+      const ampm = hour >= 12 ? "PM" : "AM";
+      const hour12 = hour % 12 || 12;
+
+      return `${hour12}:${String(minute).padStart(2, "0")} ${ampm}`;
+    }
+
+    const date = new Date(timeStr);
+
+    if (Number.isNaN(date.getTime())) return "-";
+
+    return date.toLocaleTimeString("en-IN", {
+      hour: "2-digit",
+      minute: "2-digit",
+      timeZone: "Asia/Kolkata",
+    });
+  };
+
+  const formatDuration = (
+    inTime?: string,
+    outTime?: string
+  ) => {
+    if (!inTime || !outTime) return "-";
+
+    const inDate = new Date(`1970-01-01T${inTime}`);
+    const outDate = new Date(`1970-01-01T${outTime}`);
+
+    if (
+      Number.isNaN(inDate.getTime()) ||
+      Number.isNaN(outDate.getTime())
+    ) {
+      return "-";
+    }
+
+    const difference = Math.max(
+      0,
+      outDate.getTime() - inDate.getTime()
+    );
+
+    const minutes = Math.round(difference / 60000);
+    const hours = Math.floor(minutes / 60);
+    const remainingMinutes = minutes % 60;
+
+    return hours > 0
+      ? `${hours}h ${remainingMinutes}m`
+      : `${remainingMinutes}m`;
+  };
+
+  const formatTotalHours = (hours?: number) => {
+    if (!hours || hours <= 0) return "-";
+
+    const wholeHours = Math.floor(hours);
+    const minutes = Math.round((hours - wholeHours) * 60);
+
+    return wholeHours > 0
+      ? `${wholeHours}h ${minutes}m`
+      : `${minutes}m`;
+  };
+
+  // ----------------------------------------------------
+  // EMPLOYEE INFO FIELDS
+  // ----------------------------------------------------
 
   const infoFields: {
     icon: any;
@@ -484,588 +1255,612 @@ const EmployeeDetailsScreen = () => {
     label: string;
     keyboardType?: KeyboardTypeOptions;
   }[] = [
-    { icon: Building, field: "department", label: "Department" },
     {
-      icon: Mail,
-      field: "email",
-      label: "Email",
-      keyboardType: "email-address",
+      icon: MapPin,
+      field: "address",
+      label: "Address",
     },
-    {
-      icon: Phone,
-      field: "phone",
-      label: "Phone",
-      keyboardType: "phone-pad",
-    },
-    { icon: MapPin, field: "address", label: "Address" },
   ];
 
-  const formatDateReadable = (iso?: string) => {
-    if (!iso) return "-";
+  const targetEmployeeId = employeeId || employeeData?._id;
 
-    const d = new Date(iso);
+  // ----------------------------------------------------
+  // NAVIGATION HELPERS
+  // ----------------------------------------------------
 
-    return d.toLocaleDateString(undefined, {
-      weekday: "short",
-      day: "numeric",
-      month: "short",
-    });
+  const openLocationHistory = (focusDate?: string) => {
+    (navigation as any).navigate(
+      "EmployeeLocationHistoryScreen",
+      {
+        employeeId: targetEmployeeId,
+        employeeName: employeeData?.name || "Employee",
+        focusDate: focusDate || todayLocationRoute.dateKey,
+        attendanceRecords: attendanceData,
+      }
+    );
   };
 
-  const formatTimeOnly = (timeStr?: string) => {
-    if (!timeStr) return "-";
+  const openItemDetails = (
+    screenName: string,
+    item: any
+  ) => {
+    const id = item?._id || item?.id;
 
-    if (timeStr.includes(":")) {
-      const [hours, minutes] = timeStr.split(":");
-      const h = parseInt(hours, 10);
-      const m = parseInt(minutes, 10);
-      const ampm = h >= 12 ? "pm" : "am";
-      const formattedHours = h % 12 || 12;
-      const formattedMinutes = m.toString().padStart(2, "0");
-
-      return `${formattedHours}:${formattedMinutes} ${ampm}`;
+    if (!id) {
+      Alert.alert(
+        "Details unavailable",
+        "Item ID not found."
+      );
+      return;
     }
 
-    const d = new Date(timeStr);
-
-    if (isNaN(d.getTime())) return "-";
-
-    return d.toLocaleTimeString(undefined, {
-      hour: "2-digit",
-      minute: "2-digit",
+    (navigation as any).navigate(screenName, {
+      id,
+      attendanceId: id,
+      leaveId: id,
+      reimbursementId: id,
+      taskId: id,
+      employeeId: targetEmployeeId,
+      item,
     });
   };
 
-  const formatDuration = (inTime?: string, outTime?: string) => {
-    if (!inTime || !outTime) return "-";
+  const retrySection = async (section: SectionName) => {
+    setSectionError(section, false);
 
-    const inD = new Date(`1970-01-01T${inTime}`);
-    const outD = new Date(`1970-01-01T${outTime}`);
+    if (section === "attendance") {
+      await fetchAttendanceData();
+    }
 
-    if (isNaN(inD.getTime()) || isNaN(outD.getTime())) return "-";
+    if (section === "leaves") {
+      await fetchRecentLeaves();
+    }
 
-    const diff = Math.max(0, outD.getTime() - inD.getTime());
-    const totalMinutes = Math.round(diff / 60000);
-    const hours = Math.floor(totalMinutes / 60);
-    const minutes = totalMinutes % 60;
+    if (section === "reimbursements") {
+      await fetchReimbursements();
+    }
 
-    if (hours > 0) return `${hours}h ${minutes}m`;
-
-    return `${minutes}m`;
+    if (section === "tasks") {
+      await fetchTasks(isAdmin);
+    }
   };
 
-  const formatTotalHours = (hours?: number) => {
-    if (!hours || hours <= 0) return "-";
+  // ----------------------------------------------------
+  // SECTION HEADER
+  // ----------------------------------------------------
 
-    const h = Math.floor(hours);
-    const m = Math.round((hours - h) * 60);
-
-    if (h > 0) return `${h}h ${m}m`;
-
-    return `${m}m`;
-  };
-
-  const renderStatCard = (
+  const renderSectionHeader = (
     title: string,
-    taken: number,
-    balance: number,
-    total: number
+    icon: React.ReactNode,
+    onViewAll?: () => void
   ) => (
-    <View
-      style={{
-        backgroundColor: "white",
-        borderRadius: 12,
-        padding: 16,
-        marginBottom: 12,
-        shadowColor: "#000",
-        shadowOffset: { width: 0, height: 4 },
-        shadowOpacity: 0.06,
-        shadowRadius: 8,
-        elevation: 3,
-      }}
-    >
-      <Text
-        style={{
-          fontWeight: "700",
-          fontSize: 16,
-          color: "#374151",
-          marginBottom: 12,
-        }}
-      >
-        {title}
-      </Text>
-
-      <View
-        style={{
-          flexDirection: "row",
-          justifyContent: "space-around",
-          alignItems: "center",
-        }}
-      >
-        <View style={{ alignItems: "center" }}>
-          <Text style={{ fontSize: 24, fontWeight: "700", color: "#3B82F6" }}>
-            {taken}
-          </Text>
-          <Text style={{ fontSize: 12, color: "#6B7280" }}>Taken</Text>
+    <View className="flex-row items-center justify-between mb-3">
+      <View className="flex-row items-center">
+        <View className="w-9 h-9 rounded-xl bg-indigo-50 items-center justify-center mr-2.5">
+          {icon}
         </View>
 
-        <View style={{ width: 1, height: 40, backgroundColor: "#E5E7EB" }} />
-
-        <View style={{ alignItems: "center" }}>
-          <Text style={{ fontSize: 24, fontWeight: "700", color: "#10B981" }}>
-            {balance}
-          </Text>
-          <Text style={{ fontSize: 12, color: "#6B7280" }}>Balance</Text>
-        </View>
-
-        <View style={{ width: 1, height: 40, backgroundColor: "#E5E7EB" }} />
-
-        <View style={{ alignItems: "center" }}>
-          <Text style={{ fontSize: 24, fontWeight: "700", color: "#374151" }}>
-            {total}
-          </Text>
-          <Text style={{ fontSize: 12, color: "#6B7280" }}>Total</Text>
-        </View>
+        <Text className="text-base font-bold text-slate-900">
+          {title}
+        </Text>
       </View>
+
+      {onViewAll ? (
+        <TouchableOpacity
+          onPress={onViewAll}
+          className="flex-row items-center bg-indigo-50 px-3 py-1.5 rounded-full"
+        >
+          <Text className="text-xs font-bold text-blue-600 mr-0.5">
+            View All
+          </Text>
+
+          <ChevronRight size={14} color="#2563EB" />
+        </TouchableOpacity>
+      ) : null}
     </View>
   );
 
-  const renderLeaveItem = (item: any) => {
-    const statusColors = {
-      approved: "#10B981",
-      pending: "#FBBF24",
-      rejected: "#EF4444",
-    } as const;
+  // ----------------------------------------------------
+  // SECTION ERROR / RETRY
+  // ----------------------------------------------------
 
-    const statusKey = (item.status || "")
-      .toString()
-      .toLowerCase() as keyof typeof statusColors;
-
-    const statusColor = statusColors[statusKey] ?? "#6B7280";
+  const renderSectionError = (section: SectionName) => {
+    if (!sectionErrors[section]) return null;
 
     return (
-      <View
-        style={{
-          backgroundColor: "white",
-          borderRadius: 10,
-          padding: 14,
-          marginBottom: 10,
-          shadowColor: "#000",
-          shadowOffset: { width: 0, height: 2 },
-          shadowOpacity: 0.06,
-          shadowRadius: 4,
-          elevation: 1,
-        }}
+      <TouchableOpacity
+        onPress={() => retrySection(section)}
+        activeOpacity={0.8}
+        className="bg-red-50 border border-red-100 rounded-xl px-3 py-3 mb-3 flex-row items-center justify-between"
       >
-        <View
-          style={{
-            flexDirection: "row",
-            justifyContent: "space-between",
-            marginBottom: 6,
-          }}
-        >
-          <Text style={{ fontWeight: "600", color: "#374151", fontSize: 14 }}>
-            {item.leaveType || "Leave"}
-          </Text>
-          <Text style={{ fontWeight: "700", color: statusColor }}>
-            {item.status}
+        <Text className="text-xs font-medium text-red-600">
+          Failed to load data
+        </Text>
+
+        <View className="flex-row items-center">
+          <RefreshCw size={13} color="#2563EB" />
+
+          <Text className="text-xs font-bold text-blue-600 ml-1">
+            Retry
           </Text>
         </View>
+      </TouchableOpacity>
+    );
+  };
 
-        <View style={{ flexDirection: "row", justifyContent: "space-between" }}>
-          <Text style={{ color: "#6B7280", fontSize: 12 }}>
-            {item.startDate
-              ? new Date(item.startDate).toLocaleDateString()
-              : "-"}{" "}
-            -{" "}
-            {item.endDate
-              ? new Date(item.endDate).toLocaleDateString()
-              : "-"}
-          </Text>
+  // ----------------------------------------------------
+  // ATTENDANCE STATISTICS UI
+  // ----------------------------------------------------
 
-          <Text style={{ fontWeight: "600", fontSize: 14 }}>
-            {item.days || 0} days
-          </Text>
+  const renderAttendanceStatistics = () => {
+    const stats = [
+      {
+        label: "Present",
+        value: attendanceStats.present,
+        color: "#2563EB",
+        background: "#EFF6FF",
+      },
+      {
+        label: "Late",
+        value: attendanceStats.late,
+        color: "#D97706",
+        background: "#FFFBEB",
+      },
+      {
+        label: "Absent",
+        value: attendanceStats.absent,
+        color: "#DC2626",
+        background: "#FEF2F2",
+      },
+      {
+        label: "On Leave",
+        value: attendanceStats.onLeave,
+        color: "#7C3AED",
+        background: "#F5F3FF",
+      },
+    ];
+
+    return (
+      <View className="bg-white rounded-2xl p-4 mb-4 border border-slate-200 shadow-sm">
+        <View className="flex-row items-center justify-between mb-3">
+          <View>
+            <Text className="text-base font-bold text-slate-900">
+              Attendance Statistics
+            </Text>
+
+            <Text className="text-xs text-slate-500 mt-0.5">
+              Unique days across attendance & approved leaves
+            </Text>
+          </View>
+
+          <View className="w-9 h-9 rounded-xl bg-indigo-50 items-center justify-center">
+            <CalendarDays size={18} color="#8B72D8" />
+          </View>
+        </View>
+
+        <View className="flex-row flex-wrap -mx-1">
+          {stats.map((item) => (
+            <View
+              key={item.label}
+              className="w-1/2 px-1 mb-2"
+            >
+              <View
+                style={{
+                  backgroundColor: item.background,
+                }}
+                className="rounded-xl px-3 py-3 border border-slate-100"
+              >
+                <Text
+                  style={{ color: item.color }}
+                  className="text-2xl font-bold"
+                >
+                  {item.value}
+                </Text>
+
+                <Text className="text-xs font-semibold text-slate-600 mt-1">
+                  {item.label}
+                </Text>
+              </View>
+            </View>
+          ))}
         </View>
       </View>
     );
   };
 
-  const renderReimbursementItem = (item: any) => {
-    const statusColors = {
-      approved: "#10B981",
-      pending: "#FBBF24",
-      rejected: "#EF4444",
-    } as const;
+  // ----------------------------------------------------
+  // LOCATION ITEM
+  // ----------------------------------------------------
 
-    const statusKey = (item.status || "")
-      .toString()
-      .toLowerCase() as keyof typeof statusColors;
+  const renderLocationItem = ({
+    item,
+  }: {
+    item: LocationEntry;
+  }) => {
+    const isCheckIn = item.type === "check-in";
 
-    const statusColor = statusColors[statusKey] ?? "#6B7280";
+    const style = isCheckIn
+      ? {
+          border: "border-l-blue-500",
+          pill: "bg-blue-50",
+          text: "text-blue-700",
+        }
+      : {
+          border: "border-l-violet-500",
+          pill: "bg-violet-50",
+          text: "text-violet-700",
+        };
 
     return (
-      <View
-        style={{
-          backgroundColor: "white",
-          borderRadius: 10,
-          padding: 14,
-          marginBottom: 10,
-          shadowColor: "#000",
-          shadowOffset: { width: 0, height: 2 },
-          shadowOpacity: 0.06,
-          shadowRadius: 4,
-          elevation: 1,
-        }}
+      <TouchableOpacity
+        activeOpacity={0.85}
+        onPress={() => openLocationHistory(item.dateKey)}
+        className={`bg-slate-50 rounded-xl p-3 mb-2.5 border border-slate-200 border-l-4 ${style.border}`}
       >
-        <View
-          style={{
-            flexDirection: "row",
-            justifyContent: "space-between",
-            marginBottom: 6,
-          }}
+        <View className="flex-row items-center justify-between mb-1.5">
+          <View className={`px-2.5 py-1 rounded-full ${style.pill}`}>
+            <Text className={`text-[11px] font-bold ${style.text}`}>
+              {item.label}
+            </Text>
+          </View>
+
+          <Text className="text-xs font-semibold text-slate-500">
+            {formatDateReadable(item.dateKey)}
+          </Text>
+        </View>
+
+        <Text
+          className="text-xs font-semibold text-slate-800"
+          numberOfLines={2}
         >
-          <Text style={{ fontWeight: "600", color: "#374151", fontSize: 14 }}>
-            {item.title || item.reimburseType || "Reimbursement"}
-          </Text>
-          <Text style={{ fontWeight: "700", color: statusColor }}>
-            {item.status}
+          {item.address}
+        </Text>
+
+        <View className="flex-row items-center mt-2">
+          <Clock size={12} color="#64748B" />
+
+          <Text className="text-xs text-slate-500 ml-1">
+            {formatTimeOnly(item.timestamp)}
           </Text>
         </View>
-
-        <View style={{ flexDirection: "row", justifyContent: "space-between" }}>
-          <Text style={{ color: "#6B7280", fontSize: 12 }}>
-            {item.createdAt
-              ? new Date(item.createdAt).toLocaleDateString()
-              : item.startDate
-                ? new Date(item.startDate).toLocaleDateString()
-                : "-"}
-          </Text>
-
-          <Text style={{ fontWeight: "600", fontSize: 14 }}>
-            ₹{item.totalAmount ?? item.grandTotal ?? item.amount ?? "0"}
-          </Text>
-        </View>
-      </View>
+      </TouchableOpacity>
     );
   };
 
-  const renderTaskItem = (item: any) => {
-    const statusColors = {
-      pending: "#FBBF24",
-      in_progress: "#3B82F6",
-      completed: "#10B981",
-      cancelled: "#EF4444",
-    } as const;
+  // ----------------------------------------------------
+  // ATTENDANCE ITEM
+  // ----------------------------------------------------
 
-    const statusKey = (item.status || "")
-      .toString()
-      .toLowerCase() as keyof typeof statusColors;
-
-    const statusColor = statusColors[statusKey] ?? "#6B7280";
-
-    return (
-      <View
-        style={{
-          backgroundColor: "white",
-          borderRadius: 10,
-          padding: 14,
-          marginBottom: 10,
-          shadowColor: "#000",
-          shadowOffset: { width: 0, height: 2 },
-          shadowOpacity: 0.06,
-          shadowRadius: 4,
-          elevation: 1,
-        }}
-      >
-        <View
-          style={{
-            flexDirection: "row",
-            justifyContent: "space-between",
-            marginBottom: 6,
-          }}
-        >
-          <Text style={{ fontWeight: "600", color: "#374151", fontSize: 14 }}>
-            {item.title || "Task"}
-          </Text>
-          <Text style={{ fontWeight: "700", color: statusColor }}>
-            {item.status}
-          </Text>
-        </View>
-
-        <View style={{ flexDirection: "row", justifyContent: "space-between" }}>
-          <Text style={{ color: "#6B7280", fontSize: 12 }}>
-            {item.createdAt
-              ? new Date(item.createdAt).toLocaleDateString()
-              : item.dueDate
-                ? new Date(item.dueDate).toLocaleDateString()
-                : "-"}
-          </Text>
-
-          <Text style={{ fontWeight: "600", fontSize: 14 }}>
-            {item.priority || "Normal"}
-          </Text>
-        </View>
-      </View>
-    );
-  };
-
-  const renderAttendanceItem = ({ item }: { item: any }) => {
-    const bgColor = getStatusColor(item.status);
+  const renderAttendanceItem = ({
+    item,
+  }: {
+    item: any;
+  }) => {
+    const badge = getStatusBadgeClass(item.status);
 
     const displayDate = formatDateReadable(
       item.date || item.checkInTime || item.createdAt
     );
 
     const checkIn =
-      item.checkInTime || item.checkIn || item.inTime || item.check_in;
+      item.checkInTime ||
+      item.checkIn ||
+      item.inTime ||
+      item.check_in;
 
     const checkOut =
-      item.checkOutTime || item.checkOut || item.outTime || item.check_out;
+      item.checkOutTime ||
+      item.checkOut ||
+      item.outTime ||
+      item.check_out;
 
     const totalHours = item.totalHours
       ? formatTotalHours(item.totalHours)
       : formatDuration(checkIn, checkOut);
 
     return (
-      <View
-        style={{
-          backgroundColor: "white",
-          borderRadius: 16,
-          paddingVertical: 20,
-          paddingHorizontal: 16,
-          marginBottom: 16,
-          shadowColor: "#000",
-          shadowOffset: { width: 0, height: 4 },
-          shadowOpacity: 0.06,
-          shadowRadius: 8,
-          elevation: 3,
-          borderLeftWidth: 6,
-          borderLeftColor: bgColor,
-        }}
+      <TouchableOpacity
+        activeOpacity={0.85}
+        onPress={() =>
+          openItemDetails("AttendanceDetail", item)
+        }
+        className={`bg-white rounded-2xl p-4 mb-3 border border-slate-200 border-l-4 ${badge.border}`}
       >
-        <View
-          style={{
-            flexDirection: "row",
-            justifyContent: "space-between",
-            alignItems: "flex-start",
-            marginBottom: 12,
-          }}
-        >
-          <View style={{ flex: 0.4 }}>
-            <View style={{ flexDirection: "row", alignItems: "center" }}>
-              <CalendarDays size={16} color="#6B7280" />
-              <Text
-                style={{
-                  marginLeft: 8,
-                  fontWeight: "700",
-                  color: "#111827",
-                  fontSize: 14,
-                }}
-              >
-                {displayDate}
-              </Text>
-            </View>
+        <View className="flex-row items-center justify-between mb-2">
+          <View className="flex-row items-center">
+            <CalendarDays size={15} color="#64748B" />
+
+            <Text className="ml-1.5 text-sm font-bold text-slate-900">
+              {displayDate}
+            </Text>
           </View>
 
-          <View
-            style={{
-              flex: 0.3,
-              alignItems: "flex-start",
-              flexDirection: "row",
-            }}
-          >
-            <View
-              style={{
-                width: 10,
-                height: 10,
-                borderRadius: 7,
-                backgroundColor: bgColor,
-                marginBottom: 6,
-              }}
-            />
-
-            <Text
-              style={{
-                fontSize: 14,
-                fontWeight: "600",
-                color: "#374151",
-                marginLeft: 6,
-                marginTop: -4,
-              }}
-            >
-              {getStatusText(item.status)}
+          <View className={`px-2.5 py-1 rounded-full ${badge.pill}`}>
+            <Text className={`text-xs font-bold ${badge.text}`}>
+              {item.status === "on_leave"
+                ? `Leave (${item.leaveType || "Approved"})`
+                : item.status === "present"
+                  ? "Present"
+                  : item.status === "late"
+                    ? "Late"
+                    : item.status === "absent"
+                      ? "Absent"
+                      : "Unknown"}
             </Text>
           </View>
         </View>
 
-        <View
-          style={{
-            flexDirection: "column",
-            justifyContent: "center",
-            alignItems: "flex-start",
-          }}
-        >
-          <View style={{ flexDirection: "row", alignItems: "center" }}>
-            <Clock size={16} color="#6B7280" />
-            <Text
-              style={{
-                marginLeft: 8,
-                fontWeight: "600",
-                color: "#111827",
-                fontSize: 14,
-              }}
-            >
+        <View className="flex-row flex-wrap items-center justify-between gap-2">
+          <View className="flex-row items-center">
+            <Clock size={14} color="#64748B" />
+
+            <Text className="ml-1 text-xs font-medium text-slate-700">
               In: {formatTimeOnly(checkIn)}
             </Text>
           </View>
 
-          <View style={{ flexDirection: "row", alignItems: "center" }}>
-            <Clock size={16} color="#6B7280" />
-            <Text
-              style={{
-                marginLeft: 8,
-                fontWeight: "600",
-                color: "#111827",
-                fontSize: 14,
-              }}
-            >
+          <View className="flex-row items-center">
+            <Clock size={14} color="#64748B" />
+
+            <Text className="ml-1 text-xs font-medium text-slate-700">
               Out: {formatTimeOnly(checkOut)}
             </Text>
           </View>
 
-          <View style={{ flexDirection: "row", alignItems: "center" }}>
-            <Clock size={16} color="#6B7280" />
-            <Text
-              style={{
-                fontSize: 12,
-                color: "#6B7280",
-                marginLeft: 8,
-                fontWeight: "800",
-              }}
-            >
-              Total:
-            </Text>
-
-            <Text
-              style={{
-                fontWeight: "500",
-                color: "#374151",
-                fontSize: 14,
-                marginLeft: 4,
-              }}
-            >
-              {totalHours}
-            </Text>
-          </View>
+          <Text className="text-xs font-bold text-[#263B80]">
+            Total: {totalHours}
+          </Text>
         </View>
-      </View>
+
+        <View className="flex-row items-center justify-end mt-2">
+          <Text className="text-xs font-semibold text-blue-600 mr-1">
+            View Details
+          </Text>
+
+          <ChevronRight size={14} color="#2563EB" />
+        </View>
+      </TouchableOpacity>
     );
   };
 
+  // ----------------------------------------------------
+  // LEAVE ITEM
+  // ----------------------------------------------------
+
+  const renderLeaveItem = (item: any) => {
+    const badge = getStatusBadgeClass(item?.status);
+
+    return (
+      <TouchableOpacity
+        activeOpacity={0.85}
+        onPress={() => openItemDetails("LeaveDetail", item)}
+        className={`bg-white rounded-2xl p-3.5 mb-2.5 border border-slate-200 border-l-4 ${badge.border}`}
+      >
+        <View className="flex-row items-center justify-between mb-1">
+          <Text className="text-sm font-bold text-slate-900">
+            {item?.leaveType || "Leave"}
+          </Text>
+
+          <View className={`px-2 py-0.5 rounded-full ${badge.pill}`}>
+            <Text className={`text-xs font-bold ${badge.text}`}>
+              {item?.status || "Pending"}
+            </Text>
+          </View>
+        </View>
+
+        <View className="flex-row items-center justify-between">
+          <Text className="text-xs text-slate-500">
+            {formatDateReadable(item?.startDate)} -{" "}
+            {formatDateReadable(item?.endDate)}
+          </Text>
+
+          <Text className="text-xs font-bold text-[#263B80]">
+            {item?.days || 0} days
+          </Text>
+        </View>
+
+        <View className="flex-row items-center justify-end mt-2">
+          <Text className="text-xs font-semibold text-blue-600 mr-1">
+            View Details
+          </Text>
+
+          <ChevronRight size={14} color="#2563EB" />
+        </View>
+      </TouchableOpacity>
+    );
+  };
+
+  // ----------------------------------------------------
+  // REIMBURSEMENT ITEM
+  // ----------------------------------------------------
+
+  const renderReimbursementItem = (item: any) => {
+    const badge = getStatusBadgeClass(item?.status);
+
+    const amount =
+      item?.totalAmount ??
+      item?.grandTotal ??
+      item?.amount ??
+      0;
+
+    return (
+      <TouchableOpacity
+        activeOpacity={0.85}
+        onPress={() =>
+          openItemDetails("ReimburseDetail", item)
+        }
+        className={`bg-white rounded-2xl p-3.5 mb-2.5 border border-slate-200 border-l-4 ${badge.border}`}
+      >
+        <View className="flex-row items-center justify-between mb-1">
+          <Text className="text-sm font-bold text-slate-900">
+            {item?.title ||
+              item?.reimburseType ||
+              "Reimbursement"}
+          </Text>
+
+          <View className={`px-2 py-0.5 rounded-full ${badge.pill}`}>
+            <Text className={`text-xs font-bold ${badge.text}`}>
+              {item?.status || "Pending"}
+            </Text>
+          </View>
+        </View>
+
+        <View className="flex-row items-center justify-between">
+          <Text className="text-xs text-slate-500">
+            {formatDateReadable(
+              item?.createdAt || item?.startDate
+            )}
+          </Text>
+
+          <Text className="text-sm font-bold text-[#263B80]">
+            ₹{amount}
+          </Text>
+        </View>
+
+        <View className="flex-row items-center justify-end mt-2">
+          <Text className="text-xs font-semibold text-blue-600 mr-1">
+            View Details
+          </Text>
+
+          <ChevronRight size={14} color="#2563EB" />
+        </View>
+      </TouchableOpacity>
+    );
+  };
+
+  // ----------------------------------------------------
+  // TASK ITEM
+  // ----------------------------------------------------
+
+  const renderTaskItem = (item: any) => {
+    const badge = getStatusBadgeClass(item?.status);
+
+    return (
+      <TouchableOpacity
+        activeOpacity={0.85}
+        onPress={() => openItemDetails("TaskDetail", item)}
+        className={`bg-white rounded-2xl p-3.5 mb-2.5 border border-slate-200 border-l-4 ${badge.border}`}
+      >
+        <View className="flex-row items-center justify-between mb-1">
+          <Text className="text-sm font-bold text-slate-900 flex-1 mr-2">
+            {item?.title || "Task"}
+          </Text>
+
+          <View className={`px-2 py-0.5 rounded-full ${badge.pill}`}>
+            <Text className={`text-xs font-bold ${badge.text}`}>
+              {item?.status || "Pending"}
+            </Text>
+          </View>
+        </View>
+
+        <View className="flex-row items-center justify-between">
+          <Text className="text-xs text-slate-500">
+            {formatDateReadable(
+              item?.createdAt || item?.dueDate
+            )}
+          </Text>
+
+          <Text className="text-xs font-semibold text-[#7B61FF]">
+            {item?.priority || "Normal"}
+          </Text>
+        </View>
+
+        <View className="flex-row items-center justify-end mt-2">
+          <Text className="text-xs font-semibold text-blue-600 mr-1">
+            View Details
+          </Text>
+
+          <ChevronRight size={14} color="#2563EB" />
+        </View>
+      </TouchableOpacity>
+    );
+  };
+
+  // ----------------------------------------------------
+  // LOADING STATE
+  // ----------------------------------------------------
+
   if (loading) {
     return (
-      <View
-        style={{
-          flex: 1,
-          justifyContent: "center",
-          alignItems: "center",
-          backgroundColor: "#F9FAFB",
-        }}
+      <SafeAreaView
+        edges={["top", "bottom"]}
+        className="flex-1 items-center justify-center bg-[#F5F7FB]"
       >
-        <ActivityIndicator size="large" color="#3B82F6" />
+        <ActivityIndicator size="large" color="#8B72D8" />
 
-        <Text style={{ marginTop: 16, color: "#6B7280" }}>
+        <Text className="mt-3 text-sm text-slate-500">
           Loading employee details...
         </Text>
-      </View>
+      </SafeAreaView>
     );
   }
 
+  // ----------------------------------------------------
+  // EMPTY PROFILE STATE
+  // ----------------------------------------------------
+
   if (!employeeData) {
     return (
-      <View
-        style={{
-          flex: 1,
-          justifyContent: "center",
-          alignItems: "center",
-          backgroundColor: "#F9FAFB",
-          padding: 20,
-        }}
+      <SafeAreaView
+        edges={["top", "bottom"]}
+        className="flex-1 items-center justify-center bg-[#F5F7FB] px-6"
       >
-        <Text style={{ color: "#6B7280", marginBottom: 15 }}>
+        <View className="w-16 h-16 rounded-2xl bg-indigo-50 items-center justify-center mb-4">
+          <User size={28} color="#8B72D8" />
+        </View>
+
+        <Text className="text-sm text-slate-600 mb-4 text-center">
           Employee details could not be loaded.
         </Text>
 
         <TouchableOpacity
           onPress={() => navigation.goBack()}
-          style={{
-            backgroundColor: "#3B82F6",
-            paddingHorizontal: 20,
-            paddingVertical: 12,
-            borderRadius: 10,
-          }}
+          className="bg-blue-600 px-5 py-3 rounded-xl"
         >
-          <Text style={{ color: "white", fontWeight: "600" }}>Go Back</Text>
+          <Text className="text-white font-semibold">
+            Go Back
+          </Text>
         </TouchableOpacity>
-      </View>
+      </SafeAreaView>
     );
   }
 
-  return (
-    <View style={{ flex: 1, backgroundColor: "#F3F6F9" }}>
-      {/* Header */}
-      <View
-        style={{
-          backgroundColor: "white",
-          paddingTop: 48,
-          paddingBottom: 16,
-          paddingHorizontal: 20,
-          flexDirection: "row",
-          justifyContent: "space-between",
-          alignItems: "center",
-          shadowColor: "#000",
-          shadowOffset: { width: 0, height: 3 },
-          shadowOpacity: 0.06,
-          shadowRadius: 6,
-          elevation: 3,
-          borderBottomWidth: 1,
-          borderBottomColor: "#E5E7EB",
-        }}
-      >
-        <TouchableOpacity
-          style={{ flexDirection: "row", alignItems: "center" }}
-          onPress={() => navigation.goBack()}
-        >
-          <ArrowLeft size={26} color="#3B82F6" />
+  const routeCoords = todayLocationRoute.points.map((point) => ({
+    latitude: point.latitude,
+    longitude: point.longitude,
+  }));
 
-          <Text
-            style={{
-              color: "#3B82F6",
-              fontWeight: "600",
-              marginLeft: 6,
-              fontSize: 16,
-            }}
-          >
+  const profileUri = getProfileImage();
+
+  // ----------------------------------------------------
+  // MAIN UI
+  // ----------------------------------------------------
+
+  return (
+    <SafeAreaView
+      edges={["top"]}
+      className="flex-1 bg-[#F5F7FB]"
+    >
+      {/* HEADER */}
+
+      <View className="bg-white px-5 py-3.5 flex-row items-center justify-between border-b border-gray-100">
+        <TouchableOpacity
+          onPress={handleBack}
+          className="flex-row items-center"
+        >
+          <ArrowLeft size={22} color="#0056B3" />
+
+          <Text className="text-[#0056B3] font-semibold text-base ml-1.5">
             Back
           </Text>
         </TouchableOpacity>
 
-        <Text style={{ fontSize: 22, fontWeight: "700", color: "#111827" }}>
+        <Text className="text-lg font-bold text-gray-900">
           Employee Details
         </Text>
 
         {isAdmin ? (
           <TouchableOpacity
-            style={{
-              backgroundColor: "#3B82F6",
-              borderRadius: 24,
-              padding: 10,
-              justifyContent: "center",
-              alignItems: "center",
-              width: 44,
-              height: 44,
-            }}
             onPress={() => {
               if (!isEditing) {
                 setOriginalData({ ...employeeData });
@@ -1075,481 +1870,570 @@ const EmployeeDetailsScreen = () => {
                 handleCancel();
               }
             }}
+            className={`w-10 h-10 rounded-full items-center justify-center ${
+              isEditing ? "bg-red-500" : "bg-[#8B72D8]"
+            }`}
           >
             {isEditing ? (
-              <X size={22} color="white" />
+              <X size={19} color="#FFFFFF" />
             ) : (
-              <Edit3 size={22} color="white" />
+              <Edit3 size={19} color="#FFFFFF" />
             )}
           </TouchableOpacity>
         ) : (
-          <View style={{ width: 44, height: 44 }} />
+          <View className="w-10 h-10" />
         )}
       </View>
 
       <ScrollView
-        style={{ flex: 1, paddingHorizontal: 20, paddingVertical: 20 }}
+        className="flex-1 px-4 pt-4"
+        contentContainerStyle={{ paddingBottom: 36 }}
         showsVerticalScrollIndicator={false}
         refreshControl={
-          <RefreshControl refreshing={refreshing} onRefresh={onRefresh} />
+          <RefreshControl
+            refreshing={refreshing}
+            onRefresh={onRefresh}
+            tintColor="#8B72D8"
+          />
         }
       >
-        {/* Employee Profile Card */}
-        <View
-          style={{
-            backgroundColor: "white",
-            borderRadius: 20,
-            padding: 24,
-            alignItems: "center",
-            marginBottom: 20,
-            shadowColor: "#000",
-            shadowOffset: { width: 0, height: 8 },
-            shadowOpacity: 0.08,
-            shadowRadius: 12,
-            elevation: 6,
-          }}
-        >
-          <TouchableOpacity
-            activeOpacity={isEditing && isAdmin ? 0.7 : 1}
-            disabled={!isEditing || !isAdmin}
-            onPress={pickProfileImage}
-          >
-            <Image
-              source={{ uri: getProfileImage() }}
-              style={{
-                width: 110,
-                height: 110,
-                borderRadius: 55,
-                marginBottom: 14,
-                borderWidth: 2,
-                borderColor: "#3B82F6",
-              }}
-            />
-          </TouchableOpacity>
+        {/* PROFILE HERO CARD (ADMIN SETTINGS STYLE + LAVENDER HERO) */}
 
-          {isEditing && isAdmin && (
-            <TouchableOpacity
-              onPress={pickProfileImage}
-              style={{ marginBottom: 10 }}
-            >
-              <Text
-                style={{
-                  color: "#3B82F6",
-                  fontSize: 13,
-                  fontWeight: "600",
-                }}
+        <View className="bg-white rounded-3xl overflow-hidden mb-4 border border-gray-100 shadow-sm">
+          <View className="h-24 bg-[#8B72D8]">
+            <View className="absolute right-[-20] top-[-35] w-36 h-36 rounded-full bg-white/10" />
+            <View className="absolute right-16 top-12 w-16 h-16 rounded-full bg-white/10" />
+          </View>
+
+          <View className="px-5 pb-5">
+            <View className="flex-row items-end justify-between -mt-11">
+              <TouchableOpacity
+                activeOpacity={isEditing && isAdmin ? 0.75 : 1}
+                disabled={!isEditing || !isAdmin}
+                onPress={pickProfileImage}
+                className="w-24 h-24 rounded-3xl bg-white p-1.5"
               >
-                Change Profile Photo
-              </Text>
-            </TouchableOpacity>
-          )}
+                <Image
+                  source={{ uri: profileUri }}
+                  className="flex-1 w-full h-full rounded-2xl"
+                />
+              </TouchableOpacity>
 
-          {isEditing ? (
-            <TextInput
-              style={{
-                fontSize: 24,
-                fontWeight: "700",
-                color: "#111827",
-                width: "100%",
-                textAlign: "center",
-                borderBottomWidth: 2,
-                borderBottomColor: "#3B82F6",
-                marginBottom: 8,
-                paddingVertical: 4,
-              }}
-              value={employeeData?.name || ""}
-              onChangeText={(text) => handleInputChange("name", text)}
-              placeholder="Name"
-              placeholderTextColor="#9CA3AF"
-            />
-          ) : (
-            <Text
-              style={{
-                fontSize: 24,
-                fontWeight: "700",
-                color: "#111827",
-                marginBottom: 6,
-              }}
-            >
-              {employeeData?.name || "Loading..."}
-            </Text>
-          )}
+              <View className="bg-blue-50 rounded-full px-3 py-1.5 flex-row items-center mb-2">
+                <View className="w-2 h-2 rounded-full bg-blue-600 mr-2" />
+                <Text className="text-blue-700 text-xs font-semibold capitalize">
+                  {employeeData?.role || "Employee"}
+                </Text>
+              </View>
+            </View>
 
-          {isEditing ? (
-            <TextInput
-              style={{
-                fontSize: 16,
-                color: "#6B7280",
-                width: "100%",
-                textAlign: "center",
-                borderBottomWidth: 1,
-                borderBottomColor: "#D1D5DB",
-                paddingVertical: 2,
-              }}
-              value={employeeData?.position || ""}
-              onChangeText={(text) => handleInputChange("position", text)}
-              placeholder="Position"
-              placeholderTextColor="#D1D5DB"
-            />
-          ) : (
-            <Text style={{ fontSize: 16, color: "#6B7280" }}>
-              {employeeData?.position || "Loading..."}
-            </Text>
-          )}
-
-          {/* Employee Information */}
-          <View
-            style={{
-              marginTop: 20,
-              width: "100%",
-              borderTopWidth: 1,
-              borderTopColor: "#E5E7EB",
-              paddingTop: 16,
-            }}
-          >
-            {infoFields.map(
-              ({ icon: Icon, field, label, keyboardType }) => (
-                <View
-                  key={field}
-                  style={{
-                    flexDirection: "row",
-                    alignItems: "center",
-                    marginBottom: 12,
-                  }}
-                >
-                  <Icon
-                    size={18}
-                    color="#6B7280"
-                    style={{ marginRight: 12 }}
-                  />
-
-                  {isEditing && isAdmin ? (
-                    <TextInput
-                      style={{
-                        flex: 1,
-                        fontSize: 15,
-                        color: "#374151",
-                        borderBottomWidth: 1,
-                        borderBottomColor: "#D1D5DB",
-                        paddingVertical: 4,
-                      }}
-                      value={employeeData?.[field] || ""}
-                      onChangeText={(text) =>
-                        handleInputChange(field, text)
-                      }
-                      keyboardType={keyboardType}
-                      placeholder={label}
-                      placeholderTextColor="#9CA3AF"
-                    />
-                  ) : (
-                    <Text
-                      style={{
-                        fontSize: 15,
-                        color: "#374151",
-                        flexShrink: 1,
-                      }}
-                    >
-                      {employeeData?.[field] || "Loading..."}
-                    </Text>
-                  )}
-                </View>
-              )
+            {isEditing && isAdmin && (
+              <TouchableOpacity
+                onPress={pickProfileImage}
+                className="mt-2"
+              >
+                <Text className="text-xs font-semibold text-blue-600">
+                  Change Profile Photo
+                </Text>
+              </TouchableOpacity>
             )}
 
-            <View style={{ flexDirection: "row", alignItems: "center" }}>
-              <Calendar
-                size={18}
-                color="#6B7280"
-                style={{ marginRight: 12 }}
-              />
+            <View className="mt-3">
+              {isEditing ? (
+                <TextInput
+                  className="text-xl font-bold text-gray-900 border-b-2 border-[#8B72D8] pb-1 mb-2"
+                  value={employeeData?.name || ""}
+                  onChangeText={(text) =>
+                    handleInputChange("name", text)
+                  }
+                  placeholder="Name"
+                />
+              ) : (
+                <Text className="text-gray-900 text-xl font-bold">
+                  {employeeData?.name || "Employee"}
+                </Text>
+              )}
 
-              <Text style={{ fontSize: 15, color: "#374151" }}>
-                Joined:{" "}
-                {employeeData?.dateOfJoining
-                  ? new Date(employeeData.dateOfJoining).toLocaleDateString()
-                  : "Loading..."}
-              </Text>
-            </View>
-          </View>
-        </View>
+              {isEditing ? (
+                <TextInput
+                  className="text-sm text-gray-500 border-b border-gray-300 pb-1"
+                  value={employeeData?.position || ""}
+                  onChangeText={(text) =>
+                    handleInputChange("position", text)
+                  }
+                  placeholder="Position"
+                />
+              ) : (
+                <Text className="text-gray-500 text-sm mt-0.5">
+                  {employeeData?.position || "Team Member"}
+                </Text>
+              )}
 
-        {/* Recent Attendance */}
-        <View style={{ marginBottom: 18 }}>
-          <View
-            style={{
-              backgroundColor: "white",
-              borderRadius: 18,
-              marginTop: 18,
-              padding: 18,
-              shadowColor: "#000",
-              shadowOffset: { width: 0, height: 8 },
-              shadowOpacity: 0.06,
-              shadowRadius: 15,
-              elevation: 6,
-            }}
-          >
-            <View
-              style={{
-                flexDirection: "row",
-                justifyContent: "space-between",
-                alignItems: "center",
-                marginBottom: 12,
-              }}
-            >
-              <Text
-                style={{ fontWeight: "700", fontSize: 18, color: "#111827" }}
-              >
-                Recent Attendance
-              </Text>
-
-              {isAdmin && (
-  <TouchableOpacity
-    onPress={() => {
-      if (!employeeId) {
-        Alert.alert("Error", "Employee ID not found");
-        return;
-      }
-
-      (navigation as any).navigate("EmployeeAttendanceScreen", {
-        employeeId: employeeId,
-      });
-    }}
-  >
-    <Text>View All</Text>
-  </TouchableOpacity>
-)}
+              <View className="flex-row items-center mt-2">
+                <Building size={14} color="#94A3B8" />
+                <Text className="text-gray-500 text-sm ml-1.5">
+                  {employeeData?.department || "Department"}
+                </Text>
+              </View>
             </View>
 
-            <FlatList
-              data={attendanceData.slice(0, 3)}
-              renderItem={renderAttendanceItem}
-              keyExtractor={(item) =>
-                item._id ||
-                item.id ||
-                String(item.date || item.checkIn || Math.random())
-              }
-              scrollEnabled={false}
-              showsVerticalScrollIndicator={false}
-            />
-          </View>
-        </View>
-
-        {/* Recent Leaves */}
-        <View style={{ marginBottom: 30, marginTop: 14 }}>
-          <View
-            style={{
-              flexDirection: "row",
-              justifyContent: "space-between",
-              alignItems: "center",
-              marginBottom: 12,
-            }}
-          >
-            <Text style={{ fontSize: 20, fontWeight: "700", color: "#111827" }}>
-              Recent Leaves
-            </Text>
-
-            {isAdmin && (
+            <View className="flex-row mt-4 pt-4 border-t border-gray-100">
               <TouchableOpacity
+                activeOpacity={0.7}
+                disabled={isEditing}
                 onPress={() =>
-                  (navigation as any).navigate("EmployeeLeaveScreen", {
-                    employeeId,
-                  })
+                  handleContact("email", employeeData?.email)
                 }
+                className="flex-1"
               >
+                <Mail size={12} color="#9CA3AF" />
+                <Text className="text-gray-400 text-sm">Email</Text> 
                 <Text
-                  style={{
-                    color: "#3B82F6",
-                    fontWeight: "600",
-                    fontSize: 14,
-                  }}
+                  numberOfLines={1}
+                  className="text-blue-600 text-base font-semibold mt-1"
                 >
-                  View All
+                  {employeeData?.email || "-"}
+                </Text>
+              </TouchableOpacity>
+
+              <View className="w-px bg-gray-100 mx-3" />
+
+              <TouchableOpacity
+                activeOpacity={0.7}
+                disabled={isEditing}
+                onPress={() =>
+                  handleContact("phone", employeeData?.phone)
+                }
+                className="flex-1"
+              >
+                <Phone size={12} color="#9CA3AF" />
+                <Text className="text-gray-400 text-sm">Phone</Text>
+                <Text className="text-blue-600 text-base font-semibold mt-1">
+                  {employeeData?.phone || "-"}
+                </Text>
+              </TouchableOpacity>
+            </View>
+
+            <View className="w-full mt-4 pt-4 border-t border-gray-100">
+              {infoFields.map(
+                ({ icon: Icon, field, label, keyboardType }) => {
+                  const value = employeeData?.[field] || "";
+
+                  const isPhone = field === "phone";
+                  const isEmail = field === "email";
+                  const isClickable = isPhone || isEmail;
+
+                  return (
+                    <View
+                      key={field}
+                      className="flex-row items-center mb-3"
+                    >
+                      <View className="w-9 h-9 rounded-xl bg-gray-50 items-center justify-center mr-3">
+                        <Icon size={17} color="#64748B" />
+                      </View>
+
+                      <View className="flex-1">
+                        <Text className="text-[11px] font-semibold text-gray-400 mb-0.5">
+                          {label}
+                        </Text>
+
+                        {isEditing && isAdmin ? (
+                          <TextInput
+                            className="text-sm text-gray-800 border-b border-gray-300 py-1"
+                            value={value}
+                            onChangeText={(text) =>
+                              handleInputChange(field, text)
+                            }
+                            keyboardType={keyboardType}
+                            placeholder={label}
+                            autoCapitalize={
+                              isEmail ? "none" : "sentences"
+                            }
+                          />
+                        ) : isClickable ? (
+                          <TouchableOpacity
+                            activeOpacity={0.7}
+                            onPress={() =>
+                              handleContact(
+                                isPhone ? "phone" : "email",
+                                value
+                              )
+                            }
+                          >
+                            <Text
+                              className="text-sm font-semibold text-blue-600"
+                              numberOfLines={2}
+                            >
+                              {value || "-"}
+                            </Text>
+                          </TouchableOpacity>
+                        ) : (
+                          <Text
+                            className="text-sm font-medium text-gray-800"
+                            numberOfLines={2}
+                          >
+                            {value || "-"}
+                          </Text>
+                        )}
+                      </View>
+                    </View>
+                  );
+                }
+              )}
+
+              <View className="flex-row items-center mt-1">
+                <View className="w-9 h-9 rounded-xl bg-gray-50 items-center justify-center mr-3">
+                  <Calendar size={17} color="#64748B" />
+                </View>
+
+                <View>
+                  <Text className="text-[11px] font-semibold text-gray-400">
+                    Date of Joining
+                  </Text>
+
+                  <Text className="text-sm font-medium text-gray-800">
+                    {employeeData?.dateOfJoining
+                      ? new Date(
+                          employeeData.dateOfJoining
+                        ).toLocaleDateString("en-IN")
+                      : "-"}
+                  </Text>
+                </View>
+              </View>
+            </View>
+          </View>
+        </View>
+
+        {/* ATTENDANCE STATISTICS */}
+
+        {renderAttendanceStatistics()}
+
+        {/* RECENT LOCATIONS */}
+
+        <View className="bg-white rounded-2xl p-4 mb-4 border border-slate-200 shadow-sm">
+          {renderSectionHeader(
+            "Recent Locations",
+            <Navigation size={16} color="#8B72D8" />,
+            () => openLocationHistory()
+          )}
+
+          {/* TODAY MAP */}
+
+          <View className="rounded-2xl overflow-hidden border border-slate-200 mb-3 h-52 bg-slate-100">
+            {routeCoords.length > 0 ? (
+              <MapView
+                ref={mapRef}
+                style={{ flex: 1 }}
+                initialRegion={{
+                  latitude: routeCoords[0].latitude,
+                  longitude: routeCoords[0].longitude,
+                  latitudeDelta: 0.02,
+                  longitudeDelta: 0.02,
+                }}
+              >
+                {routeCoords.length > 1 && (
+                  <Polyline
+                    coordinates={routeCoords}
+                    strokeColor="#8B72D8"
+                    strokeWidth={3.5}
+                  />
+                )}
+
+                {todayLocationRoute.points.map((point, index) => {
+                  const isIn = point.type === "check-in";
+                  const isOut = point.type === "check-out";
+
+                  const ringColor = isIn
+                    ? "#2563EB"
+                    : isOut
+                      ? "#DC2626"
+                      : "#8B72D8";
+
+                  return (
+                    <Marker
+                      key={`${point.id}-${index}`}
+                      coordinate={{
+                        latitude: point.latitude,
+                        longitude: point.longitude,
+                      }}
+                      title={point.label}
+                      description={point.address}
+                    >
+                      <View className="items-center">
+                        <View
+                          style={{ borderColor: ringColor }}
+                          className="w-10 h-10 rounded-full bg-white border-2 p-0.5 shadow-sm"
+                        >
+                          <Image
+                            source={{ uri: profileUri }}
+                            className="w-full h-full rounded-full"
+                          />
+                        </View>
+                        <View
+                          style={{ backgroundColor: ringColor }}
+                          className="-mt-2 px-1.5 py-0.5 rounded-full border border-white"
+                        >
+                          <Text className="text-[9px] font-bold text-white">
+                            {isIn ? "IN" : isOut ? "OUT" : "PT"}
+                          </Text>
+                        </View>
+                      </View>
+                    </Marker>
+                  );
+                })}
+              </MapView>
+            ) : (
+              <View className="flex-1 items-center justify-center px-5">
+                <MapPin size={24} color="#8B72D8" />
+
+                <Text className="text-xs font-semibold text-slate-600 mt-1.5 text-center">
+                  No route recorded for today yet
+                </Text>
+              </View>
+            )}
+
+            {routeCoords.length > 0 && (
+              <TouchableOpacity
+                onPress={fitTodayRoute}
+                className="absolute bottom-2.5 right-2.5 flex-row items-center bg-white px-2.5 py-1.5 rounded-full border border-slate-200"
+              >
+                <Route size={13} color="#263B80" />
+
+                <Text className="text-[11px] font-bold text-[#263B80] ml-1">
+                  Fit Trail ({routeCoords.length})
                 </Text>
               </TouchableOpacity>
             )}
           </View>
 
-          {recentLeaves.length > 0 ? (
+          {/* TODAY SUMMARY */}
+
+          <View className="flex-row justify-between bg-indigo-50 rounded-xl px-3 py-2 mb-3">
+            <Text className="text-[11px] font-bold text-blue-700">
+              IN:{" "}
+              {formatTimeOnly(
+                todayLocationRoute.checkIn?.timestamp
+              )}
+            </Text>
+
+            <Text className="text-[11px] font-bold text-red-600">
+              OUT:{" "}
+              {formatTimeOnly(
+                todayLocationRoute.checkOut?.timestamp
+              )}
+            </Text>
+
+            <Text className="text-[11px] font-bold text-[#8B72D8]">
+              Pts: {routeCoords.length}
+            </Text>
+          </View>
+
+          {/* ONLY TODAY CHECK-IN / CHECK-OUT */}
+
+          {recentLocations.length > 0 ? (
             <FlatList
-              data={recentLeaves.slice(0, 3)}
-              renderItem={({ item }) => renderLeaveItem(item)}
-              keyExtractor={(item) => item._id || item.id || String(item._id)}
+              data={recentLocations}
+              renderItem={renderLocationItem}
+              keyExtractor={(item) => item.id}
               scrollEnabled={false}
             />
           ) : (
-            <Text
-              style={{ color: "#6B7280", textAlign: "center", padding: 20 }}
-            >
+            <Text className="text-xs text-slate-500 text-center py-3">
+              No check-in or check-out location recorded today.
+            </Text>
+          )}
+        </View>
+
+        {/* RECENT ATTENDANCE */}
+
+        <View className="bg-white rounded-2xl p-4 mb-4 border border-slate-200 shadow-sm">
+          {renderSectionHeader(
+            "Recent Attendance",
+            <Clock size={16} color="#2563EB" />,
+            isAdmin && targetEmployeeId
+              ? () =>
+                  (navigation as any).navigate(
+                    "EmployeeAttendanceHistory",
+                    {
+                      employeeId: targetEmployeeId,
+                      employeeName: employeeData?.name || "",
+                    }
+                  )
+              : undefined
+          )}
+
+          {renderSectionError("attendance")}
+
+          {attendanceData.length > 0 ? (
+            <FlatList
+              data={attendanceData.slice(0, 3)}
+              renderItem={renderAttendanceItem}
+              keyExtractor={(item, index) =>
+                item?._id ||
+                item?.id ||
+                `att-${index}-${item?.date || ""}`
+              }
+              scrollEnabled={false}
+            />
+          ) : (
+            <Text className="text-xs text-slate-500 text-center py-3">
+              No attendance records found
+            </Text>
+          )}
+        </View>
+
+        {/* RECENT LEAVES */}
+
+        <View className="mb-4">
+          {renderSectionHeader(
+            "Recent Leaves",
+            <CalendarDays size={16} color="#8B72D8" />,
+            isAdmin && targetEmployeeId
+              ? () =>
+                  (navigation as any).navigate(
+                    "EmployeeLeaveScreen",
+                    {
+                      employeeId: targetEmployeeId,
+                    }
+                  )
+              : undefined
+          )}
+
+          {renderSectionError("leaves")}
+
+          {recentLeaves.length > 0 ? (
+            <FlatList
+              data={recentLeaves.slice(0, 3)}
+              renderItem={({ item }) =>
+                renderLeaveItem(item)
+              }
+              keyExtractor={(item, index) =>
+                item?._id || item?.id || `leave-${index}`
+              }
+              scrollEnabled={false}
+            />
+          ) : (
+            <Text className="text-xs text-slate-500 text-center py-3">
               No recent leaves
             </Text>
           )}
         </View>
 
-        {/* Reimbursements */}
-        <View style={{ marginBottom: 30 }}>
-          <View
-            style={{
-              flexDirection: "row",
-              justifyContent: "space-between",
-              alignItems: "center",
-              marginBottom: 12,
-            }}
-          >
-            <Text style={{ fontSize: 20, fontWeight: "700", color: "#111827" }}>
-              Reimbursements
-            </Text>
+        {/* REIMBURSEMENTS */}
 
-            <TouchableOpacity>
-              <Text
-                style={{
-                  color: "#3B82F6",
-                  fontWeight: "600",
-                  fontSize: 14,
-                }}
-              >
-                View All
-              </Text>
-            </TouchableOpacity>
-          </View>
+        <View className="mb-4">
+          {renderSectionHeader(
+            "Reimbursements",
+            <Receipt size={16} color="#8B72D8" />,
+            () =>
+              (navigation as any).navigate(
+                "EmployeeReimbursementScreen",
+                {
+                  employeeId: targetEmployeeId,
+                }
+              )
+          )}
+
+          {renderSectionError("reimbursements")}
 
           {recentReimbursements.length > 0 ? (
             <FlatList
               data={recentReimbursements}
-              renderItem={({ item }) => renderReimbursementItem(item)}
-              keyExtractor={(item) => item._id || item.id || String(item._id)}
+              renderItem={({ item }) =>
+                renderReimbursementItem(item)
+              }
+              keyExtractor={(item, index) =>
+                item?._id || item?.id || `reimb-${index}`
+              }
               scrollEnabled={false}
             />
           ) : (
-            <Text
-              style={{ color: "#6B7280", textAlign: "center", padding: 20 }}
-            >
+            <Text className="text-xs text-slate-500 text-center py-3">
               No recent reimbursements
             </Text>
           )}
         </View>
 
-        {/* Recent Tasks */}
-        <View style={{ marginBottom: 30 }}>
-          <View
-            style={{
-              flexDirection: "row",
-              justifyContent: "space-between",
-              alignItems: "center",
-              marginBottom: 12,
-            }}
-          >
-            <Text style={{ fontSize: 20, fontWeight: "700", color: "#111827" }}>
-              Recent Tasks
-            </Text>
+        {/* RECENT TASKS */}
 
-            <TouchableOpacity
-              onPress={() =>
-                (navigation as any).navigate("EmployeeTaskScreen", {
-                  employeeId,
-                })
-              }
-            >
-              <Text
-                style={{
-                  color: "#3B82F6",
-                  fontWeight: "600",
-                  fontSize: 14,
-                }}
-              >
-                View All
-              </Text>
-            </TouchableOpacity>
-          </View>
+        <View className="mb-4">
+          {renderSectionHeader(
+            "Recent Tasks",
+            <CheckSquare size={16} color="#263B80" />,
+            isAdmin || !employeeId
+              ? () =>
+                  (navigation as any).navigate(
+                    "EmployeeTaskScreen",
+                    {
+                      employeeId: targetEmployeeId,
+                    }
+                  )
+              : undefined
+          )}
+
+          {renderSectionError("tasks")}
 
           {recentTasks.length > 0 ? (
             <FlatList
               data={recentTasks}
-              renderItem={({ item }) => renderTaskItem(item)}
-              keyExtractor={(item) => item._id || item.id || String(item._id)}
+              renderItem={({ item }) =>
+                renderTaskItem(item)
+              }
+              keyExtractor={(item, index) =>
+                item?._id || item?.id || `task-${index}`
+              }
               scrollEnabled={false}
             />
           ) : (
-            <Text
-              style={{ color: "#6B7280", textAlign: "center", padding: 20 }}
-            >
+            <Text className="text-xs text-slate-500 text-center py-3">
               No recent tasks
             </Text>
           )}
         </View>
       </ScrollView>
 
-      {/* Save and Cancel Buttons */}
+      {/* BOTTOM EDIT BAR */}
+
       {isEditing && isAdmin && (
-        <View
-          style={{
-            flexDirection: "row",
-            padding: 16,
-            backgroundColor: "white",
-            borderTopWidth: 1,
-            borderTopColor: "#E5E7EB",
-          }}
+        <SafeAreaView
+          edges={["bottom"]}
+          className="bg-white border-t border-gray-100 px-4 py-3 flex-row"
         >
           <TouchableOpacity
-            style={{
-              flex: 1,
-              backgroundColor: "#E5E7EB",
-              borderRadius: 14,
-              paddingVertical: 14,
-              marginRight: 12,
-              flexDirection: "row",
-              justifyContent: "center",
-              alignItems: "center",
-            }}
             onPress={handleCancel}
             disabled={saving}
+            className="flex-1 bg-slate-100 rounded-xl py-3.5 mr-3 flex-row items-center justify-center border border-slate-200"
           >
-            <X size={22} color="#6B7280" />
+            <X size={19} color="#475569" />
 
-            <Text
-              style={{
-                marginLeft: 8,
-                color: "#6B7280",
-                fontWeight: "600",
-                fontSize: 16,
-              }}
-            >
+            <Text className="ml-2 text-slate-700 font-semibold text-sm">
               Cancel
             </Text>
           </TouchableOpacity>
 
           <TouchableOpacity
-            style={{
-              flex: 1,
-              backgroundColor: saving ? "#93C5FD" : "#3B82F6",
-              borderRadius: 14,
-              paddingVertical: 14,
-              flexDirection: "row",
-              justifyContent: "center",
-              alignItems: "center",
-            }}
             onPress={handleSave}
             disabled={saving}
+            className={`flex-1 rounded-xl py-3.5 flex-row items-center justify-center ${
+              saving ? "bg-blue-300" : "bg-[#8B72D8]"
+            }`}
           >
             {saving ? (
-              <ActivityIndicator size="small" color="white" />
+              <ActivityIndicator
+                size="small"
+                color="#FFFFFF"
+              />
             ) : (
-              <Save size={22} color="white" />
+              <Save size={19} color="#FFFFFF" />
             )}
 
-            <Text
-              style={{
-                marginLeft: 8,
-                color: "white",
-                fontWeight: "600",
-                fontSize: 16,
-              }}
-            >
+            <Text className="ml-2 text-white font-semibold text-sm">
               {saving ? "Saving..." : "Save Changes"}
             </Text>
           </TouchableOpacity>
-        </View>
+        </SafeAreaView>
       )}
-    </View>
+    </SafeAreaView>
   );
 };
 
