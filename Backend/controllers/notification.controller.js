@@ -64,7 +64,7 @@ const getNotifications = async (req, res) => {
     }
 
     const page = Math.max(1, Number(req.query.page) || 1);
-    const limit = Math.min(100, Math.max(1, Number(req.query.limit) || 10));
+    const limit = Math.min(100, Math.max(1, Number(req.query.limit) || 30));
 
     // Only hide for the requesting user
     const filter = {
@@ -363,7 +363,7 @@ const getAdminNotifications = async (req, res) => {
     if (!currentUserId) return;
 
     const page = Math.max(1, Number(req.query.page) || 1);
-    const limit = Math.min(100, Math.max(1, Number(req.query.limit) || 10));
+    const limit = Math.min(100, Math.max(1, Number(req.query.limit) || 30));
 
     const filter = {
       hiddenBy: { $ne: currentUserId },

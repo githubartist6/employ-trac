@@ -41,7 +41,6 @@ module.exports.loginAdmin = async (req, res, next) => {
   }
 
   const { email, password } = req.body;
-  console.log(req.body);
 
   const admin = await adminModel.findOne({ email: email }).select("+password");
   if (!admin) {
