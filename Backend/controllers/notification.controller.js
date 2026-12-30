@@ -1,8 +1,30 @@
-
 const mongoose = require('mongoose');
 const Notification = require('../models/notification.model');
 const Employee = require('../models/employee.model');
 const notificationService = require('../services/notification.service');
+
+// Helper: logged-in user ID
+const getCurrentUserId = (req) => req.user?.id || req.user?._id;
+
+// Helper: validate & return current user ID or null
+const requireValidUserId = (req, res) => {
+  const currentUserId = getCurrentUserId(req);
+  if (!currentUserId || !mongoose.Types.ObjectId.isValid(currentUserId)) {
+    res.status(401).json({ success: false, message: 'Invalid user context' });
+    return null;
+  }
+  return currentUserId;
+};
+
+// Helper: check per-user read status
+const isReadByUser = (notification, userId) => {
+  if (Array.isArray(notification.readBy) && userId) {
+    if (notification.readBy.some((id) => id.toString() === userId.toString())) {
+      return true;
+    }
+  }
+  return false;
+};
 
 // Check whether logged-in user owns the notification or is admin
 const canAccessNotification = (req, notification) => {
@@ -12,10 +34,10 @@ const canAccessNotification = (req, notification) => {
 
   const ownerId = notification.userId?._id || notification.userId;
 
-  return isAdmin || ownerId?.toString() === req.user.id?.toString();
+  return isAdmin || ownerId?.toString() === getCurrentUserId(req)?.toString();
 };
 
-// Get notifications for a specific user
+// Get notifications for a specific user (Employee)
 const getNotifications = async (req, res) => {
   try {
     const { userId } = req.params;
@@ -27,11 +49,14 @@ const getNotifications = async (req, res) => {
       });
     }
 
+    const currentUserId = requireValidUserId(req, res);
+    if (!currentUserId) return;
+
     const isAdmin =
       req.user.role === 'admin' ||
       req.user.role === 'superadmin';
 
-    if (!isAdmin && userId.toString() !== req.user.id?.toString()) {
+    if (!isAdmin && userId.toString() !== currentUserId.toString()) {
       return res.status(403).json({
         success: false,
         message: 'You can only access your own notifications',
@@ -41,7 +66,11 @@ const getNotifications = async (req, res) => {
     const page = Math.max(1, Number(req.query.page) || 1);
     const limit = Math.min(100, Math.max(1, Number(req.query.limit) || 10));
 
-    const filter = { userId };
+    // Only hide for the requesting user
+    const filter = {
+      userId,
+      hiddenBy: { $ne: currentUserId },
+    };
 
     const notifications = await Notification.find(filter)
       .sort({ createdAt: -1 })
@@ -116,6 +145,8 @@ const sendBulkNotification = async (req, res) => {
       message: message.trim(),
       metadata: { source: 'admin' },
       isRead: false,
+      readBy: [],
+      hiddenBy: [],
     }));
 
     const savedNotifications = await Notification.insertMany(notifications);
@@ -134,7 +165,7 @@ const sendBulkNotification = async (req, res) => {
   }
 };
 
-// Mark notification as read
+// Mark notification as read (per-user for admins, global+per-user for owner employee)
 const markAsRead = async (req, res) => {
   try {
     const { notificationId } = req.params;
@@ -146,6 +177,9 @@ const markAsRead = async (req, res) => {
       });
     }
 
+    const currentUserId = requireValidUserId(req, res);
+    if (!currentUserId) return;
+
     const notification = await Notification.findById(notificationId);
 
     if (!notification) {
@@ -162,10 +196,29 @@ const markAsRead = async (req, res) => {
       });
     }
 
-    notification.isRead = true;
-    await notification.save();
+    const isAdmin =
+      req.user.role === 'admin' ||
+      req.user.role === 'superadmin';
 
-    return res.status(200).json(notification);
+    const update = {
+      $addToSet: { readBy: currentUserId },
+    };
+
+    // Only flip legacy isRead if non-admin owner marks it read
+    if (!isAdmin) {
+      update.$set = { isRead: true };
+    }
+
+    const updated = await Notification.findByIdAndUpdate(
+      notificationId,
+      update,
+      { new: true }
+    );
+
+    const obj = updated.toObject();
+    obj.isRead = isAdmin ? true : obj.isRead;
+
+    return res.status(200).json(obj);
   } catch (error) {
     console.error('Error marking notification as read:', error);
     return res.status(500).json({
@@ -175,7 +228,7 @@ const markAsRead = async (req, res) => {
   }
 };
 
-// Delete notification
+// Hide notification per-user (DO NOT delete from DB)
 const deleteNotification = async (req, res) => {
   try {
     const { notificationId } = req.params;
@@ -187,6 +240,9 @@ const deleteNotification = async (req, res) => {
       });
     }
 
+    const currentUserId = requireValidUserId(req, res);
+    if (!currentUserId) return;
+
     const notification = await Notification.findById(notificationId);
 
     if (!notification) {
@@ -203,14 +259,16 @@ const deleteNotification = async (req, res) => {
       });
     }
 
-    await notification.deleteOne();
+    await Notification.findByIdAndUpdate(notificationId, {
+      $addToSet: { hiddenBy: currentUserId },
+    });
 
     return res.status(200).json({
       success: true,
-      message: 'Notification deleted successfully',
+      message: 'Notification hidden successfully',
     });
   } catch (error) {
-    console.error('Error deleting notification:', error);
+    console.error('Error hiding notification:', error);
     return res.status(500).json({
       success: false,
       message: 'Internal server error',
@@ -230,6 +288,9 @@ const getNotification = async (req, res) => {
       });
     }
 
+    const currentUserId = requireValidUserId(req, res);
+    if (!currentUserId) return;
+
     const notification = await Notification.findById(notificationId)
       .populate('userId', 'name email');
 
@@ -247,7 +308,16 @@ const getNotification = async (req, res) => {
       });
     }
 
-    return res.status(200).json(notification);
+    const isAdmin =
+      req.user.role === 'admin' ||
+      req.user.role === 'superadmin';
+
+    const obj = notification.toObject();
+    if (isAdmin) {
+      obj.isRead = isReadByUser(notification, currentUserId);
+    }
+
+    return res.status(200).json(obj);
   } catch (error) {
     console.error('Error fetching notification:', error);
     return res.status(500).json({
@@ -286,19 +356,33 @@ const sendTestNotification = async (req, res) => {
   }
 };
 
-// Get all notifications for admin
+// Get all notifications for admin (excludes attendance check-in/out & user-hidden)
 const getAdminNotifications = async (req, res) => {
   try {
+    const currentUserId = requireValidUserId(req, res);
+    if (!currentUserId) return;
+
     const page = Math.max(1, Number(req.query.page) || 1);
     const limit = Math.min(100, Math.max(1, Number(req.query.limit) || 10));
 
-    const notifications = await Notification.find({})
+    const filter = {
+      hiddenBy: { $ne: currentUserId },
+      type: { $ne: 'attendance' },
+    };
+
+    const rawNotifications = await Notification.find(filter)
       .populate('userId', 'name email')
       .sort({ createdAt: -1 })
       .limit(limit)
       .skip((page - 1) * limit);
 
-    const count = await Notification.countDocuments({});
+    const notifications = rawNotifications.map((n) => {
+      const obj = n.toObject();
+      obj.isRead = isReadByUser(n, currentUserId);
+      return obj;
+    });
+
+    const count = await Notification.countDocuments(filter);
 
     return res.status(200).json({
       success: true,

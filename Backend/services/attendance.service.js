@@ -1,3 +1,4 @@
+
 const attendanceModel = require("../models/attendance.model");
 const notificationService = require("./notification.service");
 const adminService = require("./admin.service");
@@ -50,12 +51,16 @@ module.exports.createAttendance = async ({
     checkInTime,
     checkOutTime: "",
     location,
-    checkInLocation: location,
+    checkInLocation: location
+      ? validateLocation(location)
+      : null,
     locationHistory: location
-      ? [{
-          ...validateLocation(location),
-          receivedAt: new Date(),
-        }]
+      ? [
+          {
+            ...validateLocation(location),
+            receivedAt: new Date(),
+          },
+        ]
       : [],
     trackingActive: true,
     trackingStartedAt: new Date(),
@@ -74,7 +79,10 @@ module.exports.createAttendance = async ({
       "attendance",
       "Employee Check-in",
       `${savedAttendance.employee.name} has checked in at ${checkInTime}`,
-      { attendanceId: savedAttendance._id, employeeId: employee }
+      {
+        attendanceId: savedAttendance._id,
+        employeeId: employee,
+      }
     );
   }
 
@@ -99,6 +107,7 @@ module.exports.addLocationUpdate = async (attendanceId, location) => {
     throw new Error("Active attendance not found");
   }
 
+  // Save every location update permanently in history
   attendance.locationHistory.push({
     ...cleanLocation,
     receivedAt: new Date(),
@@ -113,7 +122,10 @@ module.exports.addLocationUpdate = async (attendanceId, location) => {
 };
 
 // Stop employee location tracking during checkout
-module.exports.stopAttendanceTracking = async (attendanceId, location) => {
+module.exports.stopAttendanceTracking = async (
+  attendanceId,
+  location
+) => {
   const attendance = await attendanceModel.findById(attendanceId);
 
   if (!attendance) {
@@ -144,103 +156,13 @@ module.exports.stopAttendanceTracking = async (attendanceId, location) => {
   return attendance;
 };
 
-// Delete ONLY location data older than 15 days
-module.exports.cleanupOldLocations = async () => {
-  const cutoffDate = new Date();
-  cutoffDate.setDate(cutoffDate.getDate() - 15);
-
-  // Find attendance records containing old location data
-  const attendances = await attendanceModel.find({
-    $or: [
-      { "location.capturedAt": { $lt: cutoffDate } },
-      { "checkInLocation.capturedAt": { $lt: cutoffDate } },
-      { "checkOutLocation.capturedAt": { $lt: cutoffDate } },
-      { "locationHistory.receivedAt": { $lt: cutoffDate } },
-      {
-        "locationHistory.receivedAt": { $exists: false },
-        "locationHistory.capturedAt": { $lt: cutoffDate },
-      },
-    ],
-  });
-
-  let deletedLocations = 0;
-
-  for (const attendance of attendances) {
-    let changed = false;
-
-    // Remove old location history entries
-    const oldHistoryLength = attendance.locationHistory?.length || 0;
-
-    attendance.locationHistory = (attendance.locationHistory || []).filter(
-      (item) => {
-        // Server receivedAt is preferred for retention
-        const locationDate = item.receivedAt || item.capturedAt;
-
-        if (!locationDate) return true;
-
-        return new Date(locationDate) >= cutoffDate;
-      }
-    );
-
-    const removedHistory =
-      oldHistoryLength - attendance.locationHistory.length;
-
-    if (removedHistory > 0) {
-      deletedLocations += removedHistory;
-      changed = true;
-    }
-
-    // Remove old latest location
-    if (
-      attendance.location?.capturedAt &&
-      new Date(attendance.location.capturedAt) < cutoffDate
-    ) {
-      attendance.location = null;
-      deletedLocations++;
-      changed = true;
-    }
-
-    // Remove old check-in GPS location
-    if (
-      attendance.checkInLocation?.capturedAt &&
-      new Date(attendance.checkInLocation.capturedAt) < cutoffDate
-    ) {
-      attendance.checkInLocation = null;
-      deletedLocations++;
-      changed = true;
-    }
-
-    // Remove old check-out GPS location
-    if (
-      attendance.checkOutLocation?.capturedAt &&
-      new Date(attendance.checkOutLocation.capturedAt) < cutoffDate
-    ) {
-      attendance.checkOutLocation = null;
-      deletedLocations++;
-      changed = true;
-    }
-
-    // Save only if location data changed
-    if (changed) {
-      await attendance.save();
-    }
-  }
-
-  console.log(
-    `Location cleanup completed. Deleted ${deletedLocations} old location entries.`
-  );
-
-  return {
-    success: true,
-    deletedLocations,
-  };
-};
-
-// Update attendance record (check-out)
+// Update attendance record
 module.exports.updateAttendance = async (id, updates) => {
-  const attendance = await attendanceModel.findByIdAndUpdate(id, updates, {
-    new: true,
-  });
+  const attendance = await attendanceModel.findByIdAndUpdate(
+    id,
+    updates,
+    { new: true }
+  );
 
   if (!attendance) {
     throw new Error("Attendance record not found");
@@ -251,7 +173,9 @@ module.exports.updateAttendance = async (id, updates) => {
 
 // Get attendance by ID
 module.exports.getAttendanceById = async (id) => {
-  const attendance = await attendanceModel.findById(id).populate("employee");
+  const attendance = await attendanceModel
+    .findById(id)
+    .populate("employee");
 
   if (!attendance) {
     throw new Error("Attendance record not found");
@@ -269,18 +193,26 @@ module.exports.getAttendanceByEmployee = async (
   const query = { employee: employeeId };
 
   if (startDate && endDate) {
-    query.date = { $gte: startDate, $lte: endDate };
+    query.date = {
+      $gte: startDate,
+      $lte: endDate,
+    };
   }
 
-  return await attendanceModel.find(query).sort({ date: -1 });
+  return await attendanceModel
+    .find(query)
+    .sort({ date: -1 });
 };
 
-// Get all attendance records (admin)
+// Get all attendance records
 module.exports.getAllAttendance = async (startDate, endDate) => {
   const query = {};
 
   if (startDate && endDate) {
-    query.date = { $gte: startDate, $lte: endDate };
+    query.date = {
+      $gte: startDate,
+      $lte: endDate,
+    };
   }
 
   return await attendanceModel
@@ -289,7 +221,7 @@ module.exports.getAllAttendance = async (startDate, endDate) => {
     .sort({ date: -1 });
 };
 
-// Delete attendance record
+// Delete attendance record (manual deletion only)
 module.exports.deleteAttendance = async (id) => {
   const attendance = await attendanceModel.findByIdAndDelete(id);
 
@@ -297,7 +229,9 @@ module.exports.deleteAttendance = async (id) => {
     throw new Error("Attendance record not found");
   }
 
-  return { message: "Attendance record deleted successfully" };
+  return {
+    message: "Attendance record deleted successfully",
+  };
 };
 
 // Get today's attendance for an employee
@@ -310,18 +244,29 @@ module.exports.getTodayAttendance = async (employeeId) => {
 
   return await attendanceModel.findOne({
     employee: employeeId,
-    date: { $gte: today, $lt: tomorrow },
+    date: {
+      $gte: today,
+      $lt: tomorrow,
+    },
   });
 };
 
-// Calculate total hours for an attendance record
-module.exports.calculateTotalHours = (checkInTime, checkOutTime) => {
+// Calculate total hours
+module.exports.calculateTotalHours = (
+  checkInTime,
+  checkOutTime
+) => {
   if (!checkInTime || !checkOutTime) return 0;
 
   const checkIn = new Date(`1970-01-01T${checkInTime}`);
   const checkOut = new Date(`1970-01-01T${checkOutTime}`);
 
-  if (isNaN(checkIn.getTime()) || isNaN(checkOut.getTime())) return 0;
+  if (
+    isNaN(checkIn.getTime()) ||
+    isNaN(checkOut.getTime())
+  ) {
+    return 0;
+  }
 
   const diffMs = checkOut - checkIn;
 

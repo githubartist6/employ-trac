@@ -27,6 +27,14 @@ const notificationSchema = new mongoose.Schema({
     type: Boolean,
     default: false
   },
+  readBy: [{
+    type: mongoose.Schema.Types.ObjectId,
+    ref: 'employee'
+  }],
+  hiddenBy: [{
+    type: mongoose.Schema.Types.ObjectId,
+    ref: 'employee'
+  }],
   createdAt: {
     type: Date,
     default: Date.now
