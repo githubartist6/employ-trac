@@ -20,7 +20,7 @@ import {
   Platform,
 } from "react-native";
 import { SafeAreaView } from "react-native-safe-area-context";
-import MapView, { Marker, Polyline } from "react-native-maps";
+import MapLibreGL from "@maplibre/maplibre-react-native";
 import AsyncStorage from "@react-native-async-storage/async-storage";
 import { useNavigation, useRoute } from "@react-navigation/native";
 import DateTimePicker from "@react-native-community/datetimepicker";
@@ -46,7 +46,10 @@ import {
   ChevronUp,
 } from "lucide-react-native";
 
+MapLibreGL.setAccessToken(null);
+
 const API_URL = "https://employ-trac.onrender.com";
+const OPENFREEMAP_STYLE = "https://tiles.openfreemap.org/styles/liberty";
 
 const PALETTE = {
   primary: "#3B82F6",
@@ -278,7 +281,7 @@ const LocationHistorySkeleton = () => (
 export default function EmployeeLocationHistoryScreen() {
   const navigation = useNavigation();
   const route = useRoute();
-  const mapRef = useRef<MapView | null>(null);
+  const cameraRef = useRef<MapLibreGL.Camera | null>(null);
 
   const params = (route.params as any) || {};
   const employeeId: string | undefined = params.employeeId;
@@ -423,8 +426,6 @@ export default function EmployeeLocationHistoryScreen() {
           rec?.date ||
           "";
 
-        // Include type so check-in, check-out, and latest are never dropped
-        // by a matching tracking point's capturedAt/coordinates.
         const dedupeKey =
           type === "tracking"
             ? `tracking_${lat.toFixed(5)}_${lng.toFixed(5)}_${ts}`
@@ -552,6 +553,29 @@ export default function EmployeeLocationHistoryScreen() {
     return activeGroup.points.filter((p) => p.type === typeFilter);
   }, [activeGroup, typeFilter]);
 
+  const routeGeoJson = useMemo<GeoJSON.FeatureCollection>(
+    () => ({
+      type: "FeatureCollection",
+      features:
+        visiblePoints.length > 1
+          ? [
+              {
+                type: "Feature",
+                properties: {},
+                geometry: {
+                  type: "LineString",
+                  coordinates: visiblePoints.map((p) => [
+                    p.longitude,
+                    p.latitude,
+                  ]),
+                },
+              },
+            ]
+          : [],
+    }),
+    [visiblePoints]
+  );
+
   const canStepPrev = dateFromKey(selectedDateKey) > minAllowedDate;
   const canStepNext = dateFromKey(selectedDateKey) < maxAllowedDate;
 
@@ -633,23 +657,20 @@ export default function EmployeeLocationHistoryScreen() {
 
   const focusCoords = useCallback(
     (coords: { latitude: number; longitude: number }[]) => {
-      if (!mapRef.current || coords.length === 0) return;
+      if (!cameraRef.current || coords.length === 0) return;
       if (coords.length === 1) {
-        mapRef.current.animateToRegion(
-          {
-            latitude: coords[0].latitude,
-            longitude: coords[0].longitude,
-            latitudeDelta: 0.015,
-            longitudeDelta: 0.015,
-          },
-          350
-        );
+        cameraRef.current.setCamera({
+          centerCoordinate: [coords[0].longitude, coords[0].latitude],
+          zoomLevel: 14,
+          animationDuration: 350,
+        });
         return;
       }
-      mapRef.current.fitToCoordinates(coords, {
-        edgePadding: { top: 55, right: 55, bottom: 55, left: 55 },
-        animated: true,
-      });
+      const lats = coords.map((c) => c.latitude);
+      const lngs = coords.map((c) => c.longitude);
+      const ne: [number, number] = [Math.max(...lngs), Math.max(...lats)];
+      const sw: [number, number] = [Math.min(...lngs), Math.min(...lats)];
+      cameraRef.current.fitBounds(ne, sw, [55, 55, 55, 55], 350);
     },
     []
   );
@@ -1264,26 +1285,38 @@ export default function EmployeeLocationHistoryScreen() {
             }}
           >
             {visiblePoints.length > 0 ? (
-              <MapView
-                ref={mapRef}
+              <MapLibreGL.MapView
                 style={{ flex: 1 }}
-                initialRegion={{
-                  latitude: visiblePoints[0].latitude,
-                  longitude: visiblePoints[0].longitude,
-                  latitudeDelta: 0.03,
-                  longitudeDelta: 0.03,
-                }}
+                mapStyle={OPENFREEMAP_STYLE}
+                logoEnabled={false}
+                attributionEnabled
               >
+                <MapLibreGL.Camera
+                  ref={cameraRef}
+                  defaultSettings={{
+                    centerCoordinate: [
+                      visiblePoints[0].longitude,
+                      visiblePoints[0].latitude,
+                    ],
+                    zoomLevel: 13,
+                  }}
+                />
+
                 {visiblePoints.length > 1 && (
-                  <Polyline
-                    coordinates={visiblePoints.map((p) => ({
-                      latitude: p.latitude,
-                      longitude: p.longitude,
-                    }))}
-                    strokeColor={PALETTE.purple}
-                    strokeWidth={3.5}
-                  />
+                  <MapLibreGL.ShapeSource
+                    id="historyRoute"
+                    shape={routeGeoJson}
+                  >
+                    <MapLibreGL.LineLayer
+                      id="historyRouteLine"
+                      style={{
+                        lineColor: PALETTE.purple,
+                        lineWidth: 3.5,
+                      }}
+                    />
+                  </MapLibreGL.ShapeSource>
                 )}
+
                 {visiblePoints.map((pt) => {
                   const color =
                     pt.type === "check-in"
@@ -1292,14 +1325,10 @@ export default function EmployeeLocationHistoryScreen() {
                         ? PALETTE.red
                         : PALETTE.purple;
                   return (
-                    <Marker
+                    <MapLibreGL.MarkerView
                       key={pt.id}
-                      coordinate={{
-                        latitude: pt.latitude,
-                        longitude: pt.longitude,
-                      }}
-                      title={pt.label}
-                      description={pt.address}
+                      id={pt.id}
+                      coordinate={[pt.longitude, pt.latitude]}
                     >
                       <View style={{ alignItems: "center" }}>
                         <View
@@ -1348,10 +1377,10 @@ export default function EmployeeLocationHistoryScreen() {
                           </Text>
                         </View>
                       </View>
-                    </Marker>
+                    </MapLibreGL.MarkerView>
                   );
                 })}
-              </MapView>
+              </MapLibreGL.MapView>
             ) : (
               <View
                 style={{

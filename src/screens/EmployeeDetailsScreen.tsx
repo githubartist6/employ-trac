@@ -14,7 +14,7 @@ import {
   Linking,
 } from "react-native";
 import { SafeAreaView } from "react-native-safe-area-context";
-import MapView, { Marker, Polyline } from "react-native-maps";
+import MapLibreGL from "@maplibre/maplibre-react-native";
 
 import {
   ArrowLeft,
@@ -41,7 +41,10 @@ import * as ImagePicker from "expo-image-picker";
 import { useNavigation, useRoute } from "@react-navigation/native";
 import AsyncStorage from "@react-native-async-storage/async-storage";
 
+MapLibreGL.setAccessToken(null);
+
 const API_URL = "https://employ-trac.onrender.com";
+const OPENFREEMAP_STYLE = "https://tiles.openfreemap.org/styles/liberty";
 const CACHE_PREFIX = "employee_details_cache_";
 
 interface LocationEntry {
@@ -106,7 +109,7 @@ const safeJson = async (response: Response) => {
 const EmployeeDetailsScreen = () => {
   const navigation = useNavigation();
   const route = useRoute();
-  const mapRef = useRef<MapView | null>(null);
+  const cameraRef = useRef<MapLibreGL.Camera | null>(null);
 
   const employeeId = (route.params as any)?.employeeId;
   const cacheKey = `${CACHE_PREFIX}${employeeId || "my_profile"}`;
@@ -753,6 +756,29 @@ const EmployeeDetailsScreen = () => {
     };
   }, [attendanceData]);
 
+  const todayRouteGeoJson = useMemo(
+    () => ({
+      type: "FeatureCollection" as const,
+      features:
+        todayLocationRoute.points.length > 1
+          ? [
+              {
+                type: "Feature" as const,
+                properties: {},
+                geometry: {
+                  type: "LineString" as const,
+                  coordinates: todayLocationRoute.points.map((point) => [
+                    point.longitude,
+                    point.latitude,
+                  ]),
+                },
+              },
+            ]
+          : [],
+    }),
+    [todayLocationRoute.points]
+  );
+
   // ----------------------------------------------------
   // RECENT LOCATIONS: ONLY TODAY CHECK-IN / CHECK-OUT
   // ----------------------------------------------------
@@ -790,7 +816,6 @@ const EmployeeDetailsScreen = () => {
         return;
       }
 
-      // Approved leave overrides absent/unknown if merged on same date
       if (status === "on_leave") {
         byDate.set(key, "on_leave");
       } else if (
@@ -826,7 +851,7 @@ const EmployeeDetailsScreen = () => {
   // ----------------------------------------------------
 
   const fitTodayRoute = () => {
-    if (!mapRef.current || todayLocationRoute.points.length === 0) {
+    if (!cameraRef.current || todayLocationRoute.points.length === 0) {
       return;
     }
 
@@ -836,28 +861,20 @@ const EmployeeDetailsScreen = () => {
     }));
 
     if (coordinates.length === 1) {
-      mapRef.current.animateToRegion(
-        {
-          latitude: coordinates[0].latitude,
-          longitude: coordinates[0].longitude,
-          latitudeDelta: 0.015,
-          longitudeDelta: 0.015,
-        },
-        350
-      );
-
+      cameraRef.current.setCamera({
+        centerCoordinate: [coordinates[0].longitude, coordinates[0].latitude],
+        zoomLevel: 14,
+        animationDuration: 350,
+      });
       return;
     }
 
-    mapRef.current.fitToCoordinates(coordinates, {
-      edgePadding: {
-        top: 45,
-        right: 45,
-        bottom: 45,
-        left: 45,
-      },
-      animated: true,
-    });
+    const lats = coordinates.map((c) => c.latitude);
+    const lngs = coordinates.map((c) => c.longitude);
+    const ne: [number, number] = [Math.max(...lngs), Math.max(...lats)];
+    const sw: [number, number] = [Math.min(...lngs), Math.min(...lats)];
+
+    cameraRef.current.fitBounds(ne, sw, [45, 45, 45, 45], 350);
   };
 
   useEffect(() => {
@@ -1987,7 +2004,7 @@ const EmployeeDetailsScreen = () => {
                 className="flex-1"
               >
                 <Mail size={12} color="#9CA3AF" />
-                <Text className="text-gray-400 text-sm">Email</Text> 
+                <Text className="text-gray-400 text-sm">Email</Text>
                 <Text
                   numberOfLines={1}
                   className="text-blue-600 text-base font-semibold mt-1"
@@ -2121,22 +2138,36 @@ const EmployeeDetailsScreen = () => {
 
           <View className="rounded-2xl overflow-hidden border border-slate-200 mb-3 h-52 bg-slate-100">
             {routeCoords.length > 0 ? (
-              <MapView
-                ref={mapRef}
+              <MapLibreGL.MapView
                 style={{ flex: 1 }}
-                initialRegion={{
-                  latitude: routeCoords[0].latitude,
-                  longitude: routeCoords[0].longitude,
-                  latitudeDelta: 0.02,
-                  longitudeDelta: 0.02,
-                }}
+                mapStyle={OPENFREEMAP_STYLE}
+                logoEnabled={false}
+                attributionEnabled
               >
+                <MapLibreGL.Camera
+                  ref={cameraRef}
+                  defaultSettings={{
+                    centerCoordinate: [
+                      routeCoords[0].longitude,
+                      routeCoords[0].latitude,
+                    ],
+                    zoomLevel: 13,
+                  }}
+                />
+
                 {routeCoords.length > 1 && (
-                  <Polyline
-                    coordinates={routeCoords}
-                    strokeColor="#8B72D8"
-                    strokeWidth={3.5}
-                  />
+                  <MapLibreGL.ShapeSource
+                    id="employeeTodayRoute"
+                    shape={todayRouteGeoJson}
+                  >
+                    <MapLibreGL.LineLayer
+                      id="employeeTodayRouteLine"
+                      style={{
+                        lineColor: "#8B72D8",
+                        lineWidth: 3.5,
+                      }}
+                    />
+                  </MapLibreGL.ShapeSource>
                 )}
 
                 {todayLocationRoute.points.map((point, index) => {
@@ -2150,16 +2181,16 @@ const EmployeeDetailsScreen = () => {
                       : "#8B72D8";
 
                   return (
-                    <Marker
+                    <MapLibreGL.MarkerView
                       key={`${point.id}-${index}`}
-                      coordinate={{
-                        latitude: point.latitude,
-                        longitude: point.longitude,
-                      }}
-                      title={point.label}
-                      description={point.address}
+                      id={`${point.id}-${index}`}
+                      coordinate={[point.longitude, point.latitude]}
                     >
-                      <View className="items-center">
+                      <TouchableOpacity
+                        activeOpacity={0.85}
+                        onPress={() => openLocationHistory(point.dateKey)}
+                        className="items-center"
+                      >
                         <View
                           style={{ borderColor: ringColor }}
                           className="w-10 h-10 rounded-full bg-white border-2 p-0.5 shadow-sm"
@@ -2177,11 +2208,11 @@ const EmployeeDetailsScreen = () => {
                             {isIn ? "IN" : isOut ? "OUT" : "PT"}
                           </Text>
                         </View>
-                      </View>
-                    </Marker>
+                      </TouchableOpacity>
+                    </MapLibreGL.MarkerView>
                   );
                 })}
-              </MapView>
+              </MapLibreGL.MapView>
             ) : (
               <View className="flex-1 items-center justify-center px-5">
                 <MapPin size={24} color="#8B72D8" />

@@ -35,13 +35,16 @@ import {
   Compass,
   Radio,
 } from "lucide-react-native";
-import MapView, { Marker, Polyline, Region } from "react-native-maps";
+import MapLibreGL from "@maplibre/maplibre-react-native";
 import { useNavigation, useRoute, RouteProp } from "@react-navigation/native";
 import AsyncStorage from "@react-native-async-storage/async-storage";
 import * as Haptics from "expo-haptics";
 import { RootStackParamList } from "../navigation/AppNavigator";
 
+MapLibreGL.setAccessToken(null);
+
 const API_URL = "https://employ-trac.onrender.com";
+const OPENFREEMAP_STYLE = "https://tiles.openfreemap.org/styles/liberty";
 
 interface LocationItem {
   latitude: number;
@@ -294,7 +297,7 @@ const DetailSkeleton = () => (
 
 const AttendanceDetailScreen = () => {
   const navigation = useNavigation();
-  const mapRef = useRef<MapView | null>(null);
+  const cameraRef = useRef<MapLibreGL.Camera | null>(null);
   const route =
     useRoute<RouteProp<RootStackParamList, "AttendanceDetail">>();
 
@@ -476,54 +479,51 @@ const AttendanceDetailScreen = () => {
     [locationTimeline]
   );
 
-  const mapRegion = useMemo<Region | undefined>(() => {
-    if (locationTimeline.length === 0) return undefined;
-    const latitudes = locationTimeline.map((i) => i.location.latitude);
-    const longitudes = locationTimeline.map((i) => i.location.longitude);
-    const minLat = Math.min(...latitudes);
-    const maxLat = Math.max(...latitudes);
-    const minLng = Math.min(...longitudes);
-    const maxLng = Math.max(...longitudes);
-
-    return {
-      latitude: (minLat + maxLat) / 2,
-      longitude: (minLng + maxLng) / 2,
-      latitudeDelta: Math.max((maxLat - minLat) * 1.5, 0.015),
-      longitudeDelta: Math.max((maxLng - minLng) * 1.5, 0.015),
-    };
-  }, [locationTimeline]);
-
-  const fitFullRoute = () => {
-    softHaptic();
-    if (!mapRef.current || locationTimeline.length === 0) return;
-    if (locationTimeline.length === 1) {
-      focusOnPoint(locationTimeline[0]);
-      return;
-    }
-    mapRef.current.fitToCoordinates(
-      locationTimeline.map((p) => ({
-        latitude: p.location.latitude,
-        longitude: p.location.longitude,
-      })),
-      {
-        edgePadding: { top: 45, right: 45, bottom: 45, left: 45 },
-        animated: true,
-      }
-    );
-  };
+  const routeGeoJson = useMemo(
+    () => ({
+      type: "FeatureCollection" as const,
+      features:
+        locationTimeline.length > 1
+          ? [
+              {
+                type: "Feature" as const,
+                properties: {},
+                geometry: {
+                  type: "LineString" as const,
+                  coordinates: locationTimeline.map((item) => [
+                    item.location.longitude,
+                    item.location.latitude,
+                  ]),
+                },
+              },
+            ]
+          : [],
+    }),
+    [locationTimeline]
+  );
 
   const focusOnPoint = (item: TimelineLocation) => {
     softHaptic();
     setSelectedPointId(item.id);
-    mapRef.current?.animateToRegion(
-      {
-        latitude: item.location.latitude,
-        longitude: item.location.longitude,
-        latitudeDelta: 0.008,
-        longitudeDelta: 0.008,
-      },
-      600
-    );
+    cameraRef.current?.setCamera({
+      centerCoordinate: [item.location.longitude, item.location.latitude],
+      zoomLevel: 15,
+      animationDuration: 600,
+    });
+  };
+
+  const fitFullRoute = () => {
+    softHaptic();
+    if (!cameraRef.current || locationTimeline.length === 0) return;
+    if (locationTimeline.length === 1) {
+      focusOnPoint(locationTimeline[0]);
+      return;
+    }
+    const lats = locationTimeline.map((p) => p.location.latitude);
+    const lngs = locationTimeline.map((p) => p.location.longitude);
+    const ne: [number, number] = [Math.max(...lngs), Math.max(...lats)];
+    const sw: [number, number] = [Math.min(...lngs), Math.min(...lats)];
+    cameraRef.current.fitBounds(ne, sw, [45, 45, 45, 45], 500);
   };
 
   const openLocationOnMap = async (location: LocationItem) => {
@@ -602,7 +602,6 @@ const AttendanceDetailScreen = () => {
 
     return (
       <View key={item.id} className="flex-row">
-        {/* Left timeline line */}
         <View className="items-center mr-3 w-5">
           <View
             className={`w-3.5 h-3.5 rounded-full mt-4 border-2 border-white ${dotColor}`}
@@ -610,7 +609,6 @@ const AttendanceDetailScreen = () => {
           {!isLast && <View className="flex-1 w-0.5 bg-[#D8D0F7] my-1" />}
         </View>
 
-        {/* Stop Card */}
         <TouchableOpacity
           activeOpacity={0.85}
           onPress={() => focusOnPoint(item)}
@@ -677,7 +675,6 @@ const AttendanceDetailScreen = () => {
     return <DetailSkeleton />;
   }
 
-  // Admin attendance list view
   if (isListView) {
     return (
       <SafeAreaView className="flex-1 bg-[#F5F3FF]" edges={["top"]}>
@@ -843,7 +840,6 @@ const AttendanceDetailScreen = () => {
 
   return (
     <SafeAreaView className="flex-1 bg-[#F5F3FF]" edges={["top"]}>
-      {/* Purple Header */}
       <View className="bg-[#7B61FF] px-4 py-4 rounded-b-3xl shadow-md">
         <View className="flex-row items-center">
           <TouchableOpacity
@@ -889,7 +885,6 @@ const AttendanceDetailScreen = () => {
           />
         }
       >
-        {/* Employee & Shift Summary Card (Lavender Accent) */}
         <View className="bg-white rounded-2xl shadow-sm border border-[#E5E0FF] p-4 mb-4">
           <View className="flex-row items-center">
             <Image
@@ -956,9 +951,7 @@ const AttendanceDetailScreen = () => {
           </View>
         </View>
 
-        {/* Location Tracking Card */}
         <View className="bg-white rounded-2xl shadow-sm border border-[#E5E0FF] overflow-hidden">
-          {/* Header Banner */}
           <View className="bg-[#6B4BDB] p-4">
             <View className="flex-row items-center justify-between">
               <View className="flex-row items-center flex-1">
@@ -1009,7 +1002,6 @@ const AttendanceDetailScreen = () => {
           </View>
 
           <View className="p-4">
-            {/* Map Heading + Actions */}
             <View className="flex-row items-center justify-between mb-3">
               <View className="flex-row items-center">
                 <MapPin size={18} color="#6B4BDB" />
@@ -1044,52 +1036,69 @@ const AttendanceDetailScreen = () => {
               )}
             </View>
 
-            {/* Map or Empty State */}
-            {mapRegion && locationTimeline.length > 0 ? (
+            {locationTimeline.length > 0 ? (
               <View className="rounded-2xl overflow-hidden border border-[#E5E0FF] mb-3 h-72">
-                <MapView
-                  ref={mapRef}
+                <MapLibreGL.MapView
                   style={{ flex: 1 }}
-                  initialRegion={mapRegion}
-                  mapType="standard"
-                  showsCompass
-                  showsScale
-                  zoomEnabled
-                  scrollEnabled
-                  rotateEnabled
+                  mapStyle={OPENFREEMAP_STYLE}
+                  logoEnabled={false}
+                  attributionEnabled
                 >
+                  <MapLibreGL.Camera
+                    ref={cameraRef}
+                    defaultSettings={{
+                      centerCoordinate: [
+                        locationTimeline[0].location.longitude,
+                        locationTimeline[0].location.latitude,
+                      ],
+                      zoomLevel: 14,
+                    }}
+                  />
+
                   {locationTimeline.length > 1 && (
-                    <Polyline
-                      coordinates={locationTimeline.map((item) => ({
-                        latitude: item.location.latitude,
-                        longitude: item.location.longitude,
-                      }))}
-                      strokeColor="#7B61FF"
-                      strokeWidth={4}
-                    />
+                    <MapLibreGL.ShapeSource
+                      id="attendanceRouteSource"
+                      shape={routeGeoJson}
+                    >
+                      <MapLibreGL.LineLayer
+                        id="attendanceRouteLine"
+                        style={{
+                          lineColor: "#7B61FF",
+                          lineWidth: 4,
+                        }}
+                      />
+                    </MapLibreGL.ShapeSource>
                   )}
 
                   {locationTimeline.map((item, index) => (
-                    <Marker
+                    <MapLibreGL.MarkerView
                       key={item.id}
-                      coordinate={{
-                        latitude: item.location.latitude,
-                        longitude: item.location.longitude,
-                      }}
-                      title={`${index + 1}. ${item.title}`}
-                      description={formatLocationDate(
-                        getLocationTimestamp(item.location)
-                      )}
-                      pinColor={
-                        item.type === "checkin"
-                          ? "#16A34A"
-                          : item.type === "checkout"
-                            ? "#DC2626"
-                            : "#7B61FF"
-                      }
-                    />
+                      id={item.id}
+                      coordinate={[
+                        item.location.longitude,
+                        item.location.latitude,
+                      ]}
+                    >
+                      <TouchableOpacity
+                        activeOpacity={0.85}
+                        onPress={() => focusOnPoint(item)}
+                        style={{
+                          backgroundColor:
+                            item.type === "checkin"
+                              ? "#16A34A"
+                              : item.type === "checkout"
+                                ? "#DC2626"
+                                : "#7B61FF",
+                        }}
+                        className="px-2 py-1 rounded-full border-2 border-white"
+                      >
+                        <Text className="text-white text-[10px] font-bold">
+                          {index + 1}
+                        </Text>
+                      </TouchableOpacity>
+                    </MapLibreGL.MarkerView>
                   ))}
-                </MapView>
+                </MapLibreGL.MapView>
               </View>
             ) : (
               <View className="bg-[#F5F3FF] rounded-2xl border border-dashed border-[#D8D0F7] p-6 items-center mb-4">
@@ -1105,7 +1114,6 @@ const AttendanceDetailScreen = () => {
               </View>
             )}
 
-            {/* Map Legend */}
             {locationTimeline.length > 0 && (
               <View className="flex-row items-center justify-center bg-[#F5F3FF] rounded-xl py-2 px-3 mb-4 border border-[#E5E0FF]">
                 <View className="flex-row items-center mr-4">
@@ -1123,7 +1131,6 @@ const AttendanceDetailScreen = () => {
               </View>
             )}
 
-            {/* Tracking Session Metadata */}
             {(attendance.trackingStartedAt ||
               attendance.trackingStoppedAt ||
               attendance.lastLocationUpdate) && (
@@ -1150,7 +1157,6 @@ const AttendanceDetailScreen = () => {
               </View>
             )}
 
-            {/* Location History (Same Vertical Timeline Design) */}
             <View className="flex-row items-center justify-between mb-3">
               <View className="flex-row items-center">
                 <Route size={18} color="#6B4BDB" />

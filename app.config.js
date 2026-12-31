@@ -21,6 +21,7 @@ export default ({ config }) => ({
   plugins: [
     ...(config.plugins || []),
     "./plugins/withWorkManagerProguard",
+    "@maplibre/maplibre-react-native",
     "expo-router",
   ],
 

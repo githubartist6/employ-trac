@@ -6,12 +6,15 @@ import {
   TouchableOpacity,
   ActivityIndicator,
 } from "react-native";
-import MapView, { Marker, Polyline } from "react-native-maps";
+import MapLibreGL from "@maplibre/maplibre-react-native";
 import AsyncStorage from "@react-native-async-storage/async-storage";
 import * as Haptics from "expo-haptics";
 import { MapPin, RefreshCw, Navigation, Clock, X } from "lucide-react-native";
 
+MapLibreGL.setAccessToken(null);
+
 const API_BASE_URL = "https://employ-trac.onrender.com";
+const OPENFREEMAP_STYLE = "https://tiles.openfreemap.org/styles/liberty";
 
 const COLORS = {
   navy: "#263B80",
@@ -165,7 +168,7 @@ const MarkerAvatar = ({
 export default function EmployeeLocationMap({
   selectedDate,
 }: EmployeeLocationMapProps) {
-  const mapRef = useRef<MapView | null>(null);
+  const cameraRef = useRef<MapLibreGL.Camera | null>(null);
   const [records, setRecords] = useState<AttendanceMapRecord[]>([]);
   const [loading, setLoading] = useState(true);
   const [errorMsg, setErrorMsg] = useState<string | null>(null);
@@ -191,7 +194,6 @@ export default function EmployeeLocationMap({
         return;
       }
 
-      // Bina startDate/endDate query ke call karein (backend UTC midnight filter bug avoid karne ke liye)
       const res = await fetch(`${API_BASE_URL}/attendance`, {
         method: "GET",
         headers: {
@@ -216,7 +218,6 @@ export default function EmployeeLocationMap({
         ? body.data
         : [];
 
-      // Selected local-date ke records filter karein jinme valid coordinates hon
       const matchingWithCoords = list.filter((r) => {
         if (!r?.date) return false;
         const matchesDate = toLocalISO(r.date) === dateISO;
@@ -246,10 +247,27 @@ export default function EmployeeLocationMap({
     });
   }, [records, filter]);
 
-  const fitAllMarkers = () => {
-    if (!mapRef.current || filteredRecords.length === 0) return;
-    const coords: Array<{ latitude: number; longitude: number }> = [];
+  const fitCoords = (coords: Array<{ latitude: number; longitude: number }>) => {
+    if (!cameraRef.current || coords.length === 0) return;
+    if (coords.length === 1) {
+      cameraRef.current.setCamera({
+        centerCoordinate: [coords[0].longitude, coords[0].latitude],
+        zoomLevel: 14,
+        animationDuration: 400,
+      });
+      return;
+    }
 
+    const lats = coords.map((c) => c.latitude);
+    const lngs = coords.map((c) => c.longitude);
+    const ne: [number, number] = [Math.max(...lngs), Math.max(...lats)];
+    const sw: [number, number] = [Math.min(...lngs), Math.min(...lats)];
+
+    cameraRef.current.fitBounds(ne, sw, [60, 60, 60, 60], 400);
+  };
+
+  const fitAllMarkers = () => {
+    const coords: Array<{ latitude: number; longitude: number }> = [];
     filteredRecords.forEach((r) => {
       const primary = getPrimaryLocation(r);
       if (primary) {
@@ -259,25 +277,7 @@ export default function EmployeeLocationMap({
         });
       }
     });
-
-    if (coords.length === 0) return;
-    if (coords.length === 1) {
-      mapRef.current.animateToRegion(
-        {
-          latitude: coords[0].latitude,
-          longitude: coords[0].longitude,
-          latitudeDelta: 0.02,
-          longitudeDelta: 0.02,
-        },
-        400
-      );
-      return;
-    }
-
-    mapRef.current.fitToCoordinates(coords, {
-      edgePadding: { top: 60, right: 60, bottom: 60, left: 60 },
-      animated: true,
-    });
+    fitCoords(coords);
   };
 
   useEffect(() => {
@@ -287,9 +287,8 @@ export default function EmployeeLocationMap({
     }
   }, [filteredRecords, selected]);
 
-  // Selected employee ke Check-in, Check-out aur Route par zoom karein
   useEffect(() => {
-    if (!selected || !mapRef.current) return;
+    if (!selected) return;
     const coords: Array<{ latitude: number; longitude: number }> = [];
 
     const checkIn = parsePoint(selected.checkInLocation);
@@ -311,25 +310,9 @@ export default function EmployeeLocationMap({
       });
     }
 
-    if (coords.length > 1) {
-      mapRef.current.fitToCoordinates(coords, {
-        edgePadding: { top: 70, right: 70, bottom: 70, left: 70 },
-        animated: true,
-      });
-    } else if (coords.length === 1) {
-      mapRef.current.animateToRegion(
-        {
-          latitude: coords[0].latitude,
-          longitude: coords[0].longitude,
-          latitudeDelta: 0.015,
-          longitudeDelta: 0.015,
-        },
-        400
-      );
-    }
+    fitCoords(coords);
   }, [selected]);
 
-  // Green = tracking active, Orange = late, Gray = checked out
   const getMarkerColor = (r: AttendanceMapRecord) => {
     if (r.status === "late") return COLORS.orange;
     if (r.trackingActive) return COLORS.green;
@@ -347,25 +330,39 @@ export default function EmployeeLocationMap({
       const pts = selected.locationHistory
         .map((p) => parsePoint(p))
         .filter(Boolean)
-        .map((p) => ({ latitude: p!.latitude, longitude: p!.longitude }));
+        .map((p) => [p!.longitude, p!.latitude] as [number, number]);
       if (pts.length > 1) return pts;
     }
 
-    const fallback: Array<{ latitude: number; longitude: number }> = [];
+    const fallback: [number, number][] = [];
     if (selectedCheckIn) {
-      fallback.push({
-        latitude: selectedCheckIn.latitude,
-        longitude: selectedCheckIn.longitude,
-      });
+      fallback.push([selectedCheckIn.longitude, selectedCheckIn.latitude]);
     }
     if (selectedCheckOut) {
-      fallback.push({
-        latitude: selectedCheckOut.latitude,
-        longitude: selectedCheckOut.longitude,
-      });
+      fallback.push([selectedCheckOut.longitude, selectedCheckOut.latitude]);
     }
     return fallback;
   }, [selected, selectedCheckIn, selectedCheckOut]);
+
+  const routeGeoJson = useMemo(
+    () => ({
+      type: "FeatureCollection" as const,
+      features:
+        selectedRoute.length > 1
+          ? [
+              {
+                type: "Feature" as const,
+                properties: {},
+                geometry: {
+                  type: "LineString" as const,
+                  coordinates: selectedRoute,
+                },
+              },
+            ]
+          : [],
+    }),
+    [selectedRoute]
+  );
 
   const initialCoords = filteredRecords.length
     ? getPrimaryLocation(filteredRecords[0])
@@ -485,34 +482,41 @@ export default function EmployeeLocationMap({
             </Text>
           </View>
         ) : (
-          <MapView
-            ref={mapRef}
+          <MapLibreGL.MapView
             style={{ flex: 1 }}
-            initialRegion={{
-              latitude: initialCoords.latitude,
-              longitude: initialCoords.longitude,
-              latitudeDelta: 0.05,
-              longitudeDelta: 0.05,
-            }}
+            mapStyle={OPENFREEMAP_STYLE}
+            logoEnabled={false}
+            attributionEnabled
           >
+            <MapLibreGL.Camera
+              ref={cameraRef}
+              defaultSettings={{
+                centerCoordinate: [
+                  initialCoords.longitude,
+                  initialCoords.latitude,
+                ],
+                zoomLevel: 12,
+              }}
+            />
+
             {/* Route line for selected employee */}
             {selectedRoute.length > 1 && (
-              <Polyline
-                coordinates={selectedRoute}
-                strokeColor={COLORS.purple}
-                strokeWidth={3}
-              />
+              <MapLibreGL.ShapeSource id="routeSource" shape={routeGeoJson}>
+                <MapLibreGL.LineLayer
+                  id="routeLine"
+                  style={{ lineColor: COLORS.purple, lineWidth: 3 }}
+                />
+              </MapLibreGL.ShapeSource>
             )}
 
             {/* Check-In Marker (IN) */}
             {selected && selectedCheckIn && (
-              <Marker
-                coordinate={{
-                  latitude: selectedCheckIn.latitude,
-                  longitude: selectedCheckIn.longitude,
-                }}
-                title="Check-In"
-                description={selectedCheckIn.address}
+              <MapLibreGL.MarkerView
+                id="selected-check-in"
+                coordinate={[
+                  selectedCheckIn.longitude,
+                  selectedCheckIn.latitude,
+                ]}
               >
                 <View
                   className="px-2 py-1 rounded-full border-2 border-white"
@@ -520,18 +524,17 @@ export default function EmployeeLocationMap({
                 >
                   <Text className="text-[10px] font-bold text-white">IN</Text>
                 </View>
-              </Marker>
+              </MapLibreGL.MarkerView>
             )}
 
             {/* Check-Out Marker (OUT) */}
             {selected && selectedCheckOut && (
-              <Marker
-                coordinate={{
-                  latitude: selectedCheckOut.latitude,
-                  longitude: selectedCheckOut.longitude,
-                }}
-                title="Check-Out"
-                description={selectedCheckOut.address}
+              <MapLibreGL.MarkerView
+                id="selected-check-out"
+                coordinate={[
+                  selectedCheckOut.longitude,
+                  selectedCheckOut.latitude,
+                ]}
               >
                 <View
                   className="px-2 py-1 rounded-full border-2 border-white"
@@ -539,7 +542,7 @@ export default function EmployeeLocationMap({
                 >
                   <Text className="text-[10px] font-bold text-white">OUT</Text>
                 </View>
-              </Marker>
+              </MapLibreGL.MarkerView>
             )}
 
             {/* Employee Avatar Markers */}
@@ -550,18 +553,19 @@ export default function EmployeeLocationMap({
               const firstName = rec.employee?.name?.split(" ")[0] || "Emp";
 
               return (
-                <Marker
+                <MapLibreGL.MarkerView
                   key={rec._id}
-                  coordinate={{
-                    latitude: coords.latitude,
-                    longitude: coords.longitude,
-                  }}
-                  onPress={() => {
-                    Haptics.selectionAsync();
-                    setSelected(rec);
-                  }}
+                  id={`emp-${rec._id}`}
+                  coordinate={[coords.longitude, coords.latitude]}
                 >
-                  <View className="items-center">
+                  <TouchableOpacity
+                    activeOpacity={0.85}
+                    onPress={() => {
+                      Haptics.selectionAsync();
+                      setSelected(rec);
+                    }}
+                    className="items-center"
+                  >
                     <MarkerAvatar
                       name={rec.employee?.name}
                       profilePicture={rec.employee?.profilePicture}
@@ -575,11 +579,11 @@ export default function EmployeeLocationMap({
                         {firstName}
                       </Text>
                     </View>
-                  </View>
-                </Marker>
+                  </TouchableOpacity>
+                </MapLibreGL.MarkerView>
               );
             })}
-          </MapView>
+          </MapLibreGL.MapView>
         )}
       </View>
 
