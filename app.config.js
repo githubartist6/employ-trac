@@ -1,4 +1,3 @@
-
 export default ({ config }) => ({
   ...config,
 
@@ -11,21 +10,22 @@ export default ({ config }) => ({
   android: {
     ...config.android,
     package: "com.jitendra.hrms",
-    versionCode: 1
+    versionCode: 1,
   },
 
   ios: {
     ...config.ios,
-    bundleIdentifier: "com.jitendra.hrms"
+    bundleIdentifier: "com.jitendra.hrms",
   },
 
   plugins: [
     ...(config.plugins || []),
-    "expo-router"
+    "./plugins/withWorkManagerProguard",
+    "expo-router",
   ],
 
   experiments: {
     ...config.experiments,
-    typedRoutes: true
-  }
+    typedRoutes: true,
+  },
 });
